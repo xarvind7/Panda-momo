@@ -115,6 +115,7 @@ import { playAnimeSfx } from '../themeAudio';
 import ReceiptPrinter from '../ReceiptPrinter';
 import TableQrSheet from '../components/TableQrSheet';
 import GuestThankYouCard from '../components/GuestThankYouCard';
+import DishHoldZoomOverlay, { useDishHoldZoom } from '../components/DishHoldZoomOverlay';
 
 type GuestTab = 'menu' | 'order' | 'bill';
 
@@ -193,6 +194,7 @@ export default function Customer({ initialTable }: { initialTable: number | null
   }, [initialTable]);
 
   const [qrModalTable, setQrModalTable] = useState<number | null>(null);
+  const { zoomedDish, getHoldBindProps, releaseHold } = useDishHoldZoom();
 
   useEffect(() => {
     if (table !== null && !tableNums.includes(table)) {
@@ -1940,6 +1942,7 @@ export default function Customer({ initialTable }: { initialTable: number | null
                           className={`menu-card ${isBest ? 'is-bestseller' : ''} ${
                             qty > 0 ? 'in-cart' : ''
                           }`}
+                          {...getHoldBindProps(item)}
                           initial={{ opacity: 0, y: 12 }}
                           animate={{ opacity: 1, y: 0 }}
                           exit={{ opacity: 0, scale: 0.94 }}
@@ -3726,6 +3729,8 @@ export default function Customer({ initialTable }: { initialTable: number | null
         waiterName={qrModalTable ? waiterOf(state, qrModalTable) : undefined}
         onClose={() => setQrModalTable(null)}
       />
+
+      <DishHoldZoomOverlay dish={zoomedDish} onRelease={releaseHold} />
     </div>
   );
 }

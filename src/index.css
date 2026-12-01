@@ -13484,6 +13484,596 @@ html[data-theme='dark'] .landing-swiper-cat-count {
   color: #E2E8F0;
 }
 
+/* ==================== FULL-BLEED DISH PHOTO + TRANSPARENT TEXT OVERLAY + HOLD-TO-ZOOM ==================== */
+/* 1. Guest Menu Cards (.menu-card in both Grid & List Modes) */
+.menu-list.is-grid-mode .menu-card,
+.menu-list.is-list-mode .menu-card,
+.menu-card {
+  position: relative !important;
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: flex-end !important;
+  min-height: 334px;
+  padding: 0 !important;
+  gap: 0 !important;
+  border-radius: 22px !important;
+  overflow: hidden !important;
+  background: #141824 !important;
+  border: 1.5px solid rgba(255, 255, 255, 0.22) !important;
+  box-shadow: 0 12px 28px -10px rgba(15, 17, 28, 0.34);
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
+  transition:
+    transform 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.25s ease !important;
+}
+
+.menu-list.is-grid-mode .menu-card:hover,
+.menu-list.is-list-mode .menu-card:hover,
+.menu-card:hover {
+  z-index: 20 !important;
+  transform: translateY(-8px) scale(1.045) !important;
+  border-color: rgba(245, 166, 35, 0.92) !important;
+  box-shadow:
+    0 26px 52px -12px rgba(232, 82, 26, 0.38),
+    0 0 0 2px rgba(245, 166, 35, 0.5) !important;
+}
+
+.menu-list.is-list-mode .menu-card {
+  min-height: 220px;
+}
+
+.menu-card.in-cart {
+  border-color: rgba(245, 166, 35, 0.88) !important;
+  box-shadow:
+    0 14px 30px -8px rgba(232, 82, 26, 0.36),
+    0 0 0 2px rgba(245, 166, 35, 0.42) !important;
+}
+
+.menu-list.is-grid-mode .menu-card-media,
+.menu-list.is-list-mode .menu-card-media,
+.menu-card-media {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  border-radius: 0 !important;
+  z-index: 0 !important;
+  background: linear-gradient(135deg, #1E1B2E 0%, #3E2616 100%);
+}
+
+.menu-card-media-trigger {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+}
+
+.menu-card-media-trigger .menu-thumb,
+.menu-card-media-trigger img {
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover !important;
+  object-position: center 40% !important;
+  display: block !important;
+  border-radius: 0 !important;
+  transform: scale(1.01);
+  transition: transform 0.62s cubic-bezier(0.22, 1, 0.36, 1), filter 0.35s ease;
+}
+
+.menu-card:hover .menu-card-media-trigger .menu-thumb,
+.menu-card:hover .menu-card-media-trigger img {
+  transform: scale(1.09);
+  filter: saturate(1.12) contrast(1.04);
+}
+
+/* Keep the upper 60% of the dish photo crystal-clear, fade gently only at bottom for text legibility */
+.menu-card-media-scrim {
+  position: absolute !important;
+  inset: 0 !important;
+  z-index: 1 !important;
+  background: linear-gradient(
+    to top,
+    rgba(6, 8, 16, 0.86) 0%,
+    rgba(6, 8, 16, 0.48) 36%,
+    rgba(6, 8, 16, 0.04) 64%,
+    rgba(6, 8, 16, 0.24) 100%
+  ) !important;
+  pointer-events: none;
+}
+
+.menu-card-media .menu-card-badges {
+  position: absolute !important;
+  top: 10px !important;
+  left: 10px !important;
+  right: 10px !important;
+  z-index: 4 !important;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.menu-card-prep-overlay {
+  position: absolute !important;
+  top: 44px !important;
+  left: 10px !important;
+  bottom: auto !important;
+  z-index: 3 !important;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 9px !important;
+  border-radius: 999px !important;
+  background: rgba(10, 12, 22, 0.48) !important;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  color: #F8FAFC !important;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+/* Pure transparent text overlay floating directly on the dish photo (no solid/muddy box hiding the food) */
+.menu-list.is-grid-mode .menu-card-body,
+.menu-list.is-list-mode .menu-card-body,
+.menu-card-body {
+  position: relative !important;
+  z-index: 3 !important;
+  flex: 0 0 auto !important;
+  margin-top: auto !important;
+  padding: 28px 13px 13px !important;
+  gap: 6px !important;
+  background: linear-gradient(
+    to top,
+    rgba(6, 8, 16, 0.82) 0%,
+    rgba(6, 8, 16, 0.44) 68%,
+    rgba(6, 8, 16, 0) 100%
+  ) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border-top: none !important;
+  color: #FFFFFF !important;
+}
+
+.menu-card-body .menu-card-main {
+  background: transparent !important;
+  padding: 0 !important;
+  text-align: left;
+  color: #FFFFFF !important;
+}
+
+.menu-card-body .menu-name {
+  color: #FFFFFF !important;
+  font-size: 16px !important;
+  font-weight: 800 !important;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.85), 0 1px 3px rgba(0, 0, 0, 0.9);
+}
+
+.menu-card-body .menu-desc {
+  color: rgba(255, 255, 255, 0.92) !important;
+  font-size: 11.8px !important;
+  line-height: 1.38;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.85);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.menu-card-body .menu-meta-unboxed {
+  color: #FDE047 !important;
+  font-size: 10.5px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.02em;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.85);
+}
+
+.menu-card-body .menu-half-quick-btn {
+  background: rgba(10, 12, 22, 0.42) !important;
+  border: 1px solid rgba(255, 255, 255, 0.34) !important;
+  color: #FFFFFF !important;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+.menu-card-body .menu-half-quick-btn.is-full {
+  background: rgba(245, 166, 35, 0.28) !important;
+  border-color: rgba(245, 166, 35, 0.65) !important;
+  color: #FEF08A !important;
+}
+
+.menu-card-body .menu-action {
+  border-top: 1px solid rgba(255, 255, 255, 0.2) !important;
+  padding-top: 8px !important;
+  background: transparent !important;
+}
+
+.menu-card-body .menu-price {
+  color: #FBBF24 !important;
+  font-size: 18.5px !important;
+  font-weight: 900 !important;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.85);
+}
+
+.menu-card-body .menu-customize-link {
+  background: rgba(10, 12, 22, 0.42) !important;
+  border: 1px solid rgba(255, 255, 255, 0.3) !important;
+  color: #FFFFFF !important;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+.menu-card-body .add-outline-btn {
+  background: linear-gradient(135deg, rgba(232, 82, 26, 0.94) 0%, rgba(245, 166, 35, 0.96) 100%) !important;
+  color: #FFFFFF !important;
+  border: 1px solid rgba(255, 255, 255, 0.36) !important;
+  box-shadow: 0 8px 18px -4px rgba(232, 82, 26, 0.55);
+}
+
+.menu-card-body .stepper {
+  background: rgba(10, 12, 22, 0.72) !important;
+  border: 1.5px solid rgba(245, 166, 35, 0.85) !important;
+  color: #FFFFFF !important;
+  backdrop-filter: blur(6px);
+}
+
+.menu-card-body .stepper-btn,
+.menu-card-body .stepper-qty {
+  color: #FFFFFF !important;
+}
+
+/* 2. Main Landing Page Auto-Swiping Dish Cards (.landing-dish-slide-card) */
+.landing-dish-slide-card {
+  position: relative !important;
+  min-height: 320px !important;
+  justify-content: flex-end !important;
+  background: #141824 !important;
+  border-color: rgba(255, 255, 255, 0.22) !important;
+  color: #FFFFFF !important;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: pan-x pan-y;
+}
+
+.landing-dish-slide-card:hover {
+  z-index: 20 !important;
+  transform: translateY(-8px) scale(1.045) !important;
+}
+
+.landing-dish-slide-media {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  z-index: 0 !important;
+}
+
+.landing-dish-slide-media::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: linear-gradient(
+    to top,
+    rgba(6, 8, 16, 0.86) 0%,
+    rgba(6, 8, 16, 0.44) 36%,
+    rgba(6, 8, 16, 0.04) 64%,
+    rgba(6, 8, 16, 0.24) 100%
+  );
+  pointer-events: none;
+}
+
+.landing-dish-slide-top-tags {
+  z-index: 4 !important;
+}
+
+.landing-dish-price-float {
+  top: 44px !important;
+  right: 10px !important;
+  bottom: auto !important;
+  z-index: 4 !important;
+  background: rgba(10, 12, 22, 0.54) !important;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+.landing-dish-slide-body {
+  position: relative !important;
+  z-index: 3 !important;
+  flex: 0 0 auto !important;
+  margin-top: auto !important;
+  padding: 26px 14px 14px !important;
+  background: linear-gradient(
+    to top,
+    rgba(6, 8, 16, 0.82) 0%,
+    rgba(6, 8, 16, 0.42) 68%,
+    rgba(6, 8, 16, 0) 100%
+  ) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border-top: none !important;
+}
+
+.landing-dish-slide-title {
+  color: #FFFFFF !important;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.85);
+}
+
+.landing-dish-slide-desc {
+  color: rgba(255, 255, 255, 0.92) !important;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.85);
+}
+
+.landing-dish-slide-foot {
+  border-top-color: rgba(255, 255, 255, 0.22) !important;
+}
+
+.landing-dish-prep-meta {
+  color: rgba(255, 255, 255, 0.92) !important;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.8);
+}
+
+.landing-dish-order-cta {
+  background: rgba(10, 12, 22, 0.44) !important;
+  border: 1px solid rgba(255, 255, 255, 0.34);
+  color: #FFFFFF !important;
+  backdrop-filter: blur(6px);
+}
+
+/* 3. Full-Page Press-and-Hold Dish Zoom Overlay (DishHoldZoomOverlay) */
+.dish-hold-zoom-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(6, 8, 16, 0.78);
+  backdrop-filter: blur(20px) saturate(1.2);
+  -webkit-backdrop-filter: blur(20px) saturate(1.2);
+  pointer-events: auto;
+  user-select: none;
+}
+
+.dish-hold-zoom-card {
+  position: relative;
+  width: min(94vw, 760px);
+  height: min(84vh, 660px);
+  border-radius: 28px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  background: #101420;
+  border: 2px solid rgba(245, 166, 35, 0.65);
+  box-shadow:
+    0 34px 80px -12px rgba(0, 0, 0, 0.72),
+    0 0 0 1px rgba(255, 255, 255, 0.14),
+    0 0 48px -8px rgba(245, 166, 35, 0.35);
+}
+
+.dish-hold-zoom-media {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+}
+
+.dish-hold-zoom-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  display: block;
+}
+
+.dish-hold-zoom-emoji {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 120px;
+  background: linear-gradient(135deg, #27203A 0%, #4A301C 100%);
+}
+
+.dish-hold-zoom-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: linear-gradient(
+    to top,
+    rgba(6, 8, 16, 0.9) 0%,
+    rgba(6, 8, 16, 0.42) 32%,
+    rgba(6, 8, 16, 0.02) 60%,
+    rgba(6, 8, 16, 0.36) 100%
+  );
+}
+
+.dish-hold-zoom-top {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 18px 20px;
+  flex-wrap: wrap;
+}
+
+.dish-hold-zoom-badges {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.dish-hold-zoom-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 13px;
+  border-radius: 999px;
+  background: rgba(10, 12, 22, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  backdrop-filter: blur(10px);
+  color: #FFFFFF;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.dish-hold-zoom-hot {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #E8521A 0%, #F5A623 100%);
+  color: #FFFFFF;
+  font-size: 12px;
+  font-weight: 800;
+  box-shadow: 0 6px 18px rgba(232, 82, 26, 0.48);
+}
+
+.dish-hold-zoom-content {
+  position: relative;
+  z-index: 3;
+  padding: 36px 24px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: linear-gradient(
+    to top,
+    rgba(6, 8, 16, 0.88) 0%,
+    rgba(6, 8, 16, 0.5) 68%,
+    rgba(6, 8, 16, 0) 100%
+  );
+  color: #FFFFFF;
+}
+
+.dish-hold-zoom-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.dish-hold-zoom-titles {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.dish-hold-zoom-name {
+  margin: 0;
+  font-family: var(--f-d);
+  font-size: clamp(22px, 3.6vw, 34px);
+  font-weight: 900;
+  line-height: 1.15;
+  color: #FFFFFF;
+  text-shadow: 0 3px 16px rgba(0, 0, 0, 0.85);
+}
+
+.dish-hold-zoom-spice {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #FDE047;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.8);
+}
+
+.dish-hold-zoom-price-col {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.dish-hold-zoom-price {
+  padding: 7px 16px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #F5A623 0%, #E8521A 100%);
+  color: #FFFFFF;
+  font-family: var(--f-d);
+  font-size: clamp(18px, 2.8vw, 24px);
+  font-weight: 900;
+  box-shadow: 0 8px 22px rgba(232, 82, 26, 0.55);
+}
+
+.dish-hold-zoom-half {
+  font-size: 12px;
+  font-weight: 700;
+  color: #FEF08A;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.85);
+}
+
+.dish-hold-zoom-desc {
+  margin: 0;
+  font-size: clamp(13.5px, 1.8vw, 16px);
+  line-height: 1.48;
+  color: rgba(255, 255, 255, 0.94);
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.85);
+  max-width: 60ch;
+}
+
+.dish-hold-zoom-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+.dish-hold-zoom-section {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.84);
+}
+
+.dish-hold-zoom-release-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  color: #FFFFFF;
+  font-size: 12px;
+  font-weight: 700;
+  backdrop-filter: blur(8px);
+}
+
+@media (max-width: 520px) {
+  .menu-list.is-grid-mode .menu-card,
+  .menu-card {
+    min-height: 304px;
+  }
+  .landing-dish-slide-card {
+    min-height: 296px !important;
+  }
+  .dish-hold-zoom-card {
+    width: 95vw;
+    height: min(82vh, 580px);
+    border-radius: 24px;
+  }
+  .dish-hold-zoom-content {
+    padding: 28px 16px 18px;
+  }
+}
+
 /* Reduced motion */
 @media (prefers-reduced-motion: reduce) {
   *,

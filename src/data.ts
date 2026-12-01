@@ -234,7 +234,7 @@ export const DEFAULT_PROMOS: PromoOffer[] = [
   },
 ];
 export const SECTIONS: Section[] = ['Chai counter', 'Tawa', 'Fry'];
-export const DEFAULT_CATS: string[] = ['Chai', 'Snacks', 'Maggi & Rolls', 'Cold', 'Meetha'];
+export const DEFAULT_CATS: string[] = ['Momos & Pizza', 'Chai', 'Snacks', 'Maggi & Rolls', 'Cold', 'Meetha'];
 export const PAYMENT_METHODS: string[] = ['UPI', 'Cash', 'Card', 'Google Pay', 'Apple Pay'];
 export const STAFF_METHODS: string[] = ['Cash', 'Card', 'Bank transfer'];
 
@@ -274,6 +274,74 @@ export const QUIZ_QUESTIONS: QuizQuestion[] = [
 
 export const SEED_MENU: MenuItem[] = [
   {
+    id: 'momo',
+    name: 'Veg Steamed Momo (8 pc)',
+    price: 80,
+    cat: 'Momos & Pizza',
+    emoji: '🥟',
+    img: '/src/assets/images/dish_steamed_momo_1796116596401.jpg',
+    desc: 'Garma-garam bamboo steamed momo, teekhi laal chutney aur creamy mayo ke saath',
+    allergens: ['Gluten'],
+    spice: 2,
+    prep: 7,
+    section: 'Tawa',
+    stock: '',
+    use: 0,
+    available: true,
+    pos: 0,
+  },
+  {
+    id: 'kurkuremomo',
+    name: 'Kurkure Momo (8 pc)',
+    price: 120,
+    cat: 'Momos & Pizza',
+    emoji: '🔥',
+    img: '/src/assets/images/dish_kurkure_momo_1796116597968.jpg',
+    desc: 'Extra crunchy spiced cornflake coated kurkure momo, laal chutney aur mint mayo',
+    allergens: ['Gluten', 'Dairy'],
+    spice: 2,
+    prep: 9,
+    section: 'Fry',
+    stock: '',
+    use: 0,
+    available: true,
+    pos: 1,
+  },
+  {
+    id: 'frymomo',
+    name: 'Fry Momo (8 pc)',
+    price: 100,
+    cat: 'Momos & Pizza',
+    emoji: '🍤',
+    img: '/src/assets/images/dish_fried_momo_1796116598659.jpg',
+    desc: 'Golden crispy deep-fried momo, chaat masala sprinkle aur spicy garlic dip ke saath',
+    allergens: ['Gluten'],
+    spice: 2,
+    prep: 8,
+    section: 'Fry',
+    stock: '',
+    use: 0,
+    available: true,
+    pos: 2,
+  },
+  {
+    id: 'pizza',
+    name: 'Cheese Veggie Pizza (7")',
+    price: 160,
+    cat: 'Momos & Pizza',
+    emoji: '🍕',
+    img: '/src/assets/images/dish_cafe_pizza_1796116599497.jpg',
+    desc: 'Freshly baked cheesy pizza — sweet corn, capsicum, onion, olives, oregano & chili flakes',
+    allergens: ['Gluten', 'Dairy'],
+    spice: 1,
+    prep: 12,
+    section: 'Tawa',
+    stock: 'Paneer',
+    use: 0.08,
+    available: true,
+    pos: 3,
+  },
+  {
     id: 'masala',
     name: 'Masala Chai',
     price: 30,
@@ -288,7 +356,7 @@ export const SEED_MENU: MenuItem[] = [
     stock: 'Doodh',
     use: 0.1,
     available: true,
-    pos: 0,
+    pos: 4,
   },
   {
     id: 'kulhad',
@@ -552,6 +620,7 @@ export const DEFAULT_MENU_IMAGES: Record<string, string> = Object.fromEntries(
 );
 
 const DEFAULT_CAT_IMAGES: Record<string, string> = {
+  'Momos & Pizza': '/src/assets/images/dish_steamed_momo_1796116596401.jpg',
   Chai: '/src/assets/images/dish_masala_chai_1795103490050.jpg',
   Snacks: '/src/assets/images/dish_samosa_pakoda_1795103489354.jpg',
   'Maggi & Rolls': '/src/assets/images/dish_maggi_noodles_1795103491472.jpg',
@@ -667,6 +736,10 @@ export function formatLineTitle(line: Line, menu?: MenuItem[]): string {
 
 export const BESTSELLER_IDS: ReadonlyArray<string> = [
   'kulhad',
+  'momo',
+  'kurkuremomo',
+  'frymomo',
+  'pizza',
   'masala',
   'samosa',
   'cheesemaggi',
@@ -688,6 +761,10 @@ export function supportsHalfPortion(item: MenuItem): boolean {
 
 export function dishCaloriesEst(item: MenuItem): number {
   const map: Record<string, number> = {
+    momo: 280,
+    kurkuremomo: 390,
+    frymomo: 350,
+    pizza: 490,
     masala: 110,
     kulhad: 125,
     irani: 165,

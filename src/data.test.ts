@@ -45,9 +45,14 @@ import {
   type Line,
 } from './data';
 
-test('seed menu has 16 items, dish photos for all items, and Doodh starts low (<25%)', () => {
+test('seed menu has 20 items (including Momo, Kurkure Momo, Fry Momo, Pizza), dish photos for all items, and Doodh starts low (<25%)', () => {
   const seed = makeSeed(true, 1_700_000_000_000);
-  assert.equal(seed.menu.length, 16);
+  assert.equal(seed.menu.length, 20);
+  for (const id of ['momo', 'kurkuremomo', 'frymomo', 'pizza']) {
+    const found = seed.menu.find((m) => m.id === id);
+    assert.ok(found, `missing signature dish ${id}`);
+    assert.equal(found.cat, 'Momos & Pizza');
+  }
   for (const item of seed.menu) {
     assert.ok(item.img && /^\/src\/assets\/images\/.+\.jpg$/.test(item.img), `missing img for ${item.id}`);
   }

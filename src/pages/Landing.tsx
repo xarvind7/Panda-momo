@@ -35,6 +35,7 @@ import {
 import { showSakugaToast } from '../sakuga';
 import { buildMasterQrUrl, computeLandingSummary } from '../landingSummary';
 import { FoodQr, renderFoodQrStandeePng } from '../components/FoodQr';
+import DishHoldZoomOverlay, { useDishHoldZoom } from '../components/DishHoldZoomOverlay';
 import {
   CountUp,
   DeveloperContactButton,
@@ -49,8 +50,9 @@ const HERO_FEAST_IMG = '/src/assets/images/panda_momo_hero_feast_1795084063789.j
 const WORKSPACE_GUEST_IMG = '/src/assets/images/panda_momo_menu_banner_1795084064699.jpg';
 
 const CAT_EMOJI_MAP: Record<string, string> = {
+  'Momos & Pizza': '🥟',
   Chai: '🍵',
-  Snacks: '🥟',
+  Snacks: '🥪',
   'Maggi & Rolls': '🍜',
   Cold: '🧋',
   Meetha: '🍮',
@@ -65,6 +67,7 @@ export default function Landing() {
   const hasStaffAccess = useStaffWorkspaceAccess();
   const isAdminSession = hasStoredAdminSession();
   const summary = useMemo(() => computeLandingSummary(state), [state]);
+  const { zoomedDish, getHoldBindProps, releaseHold } = useDishHoldZoom();
 
   const availDishes = useMemo(
     () => state.menu.filter((item) => item.available),
@@ -664,6 +667,7 @@ export default function Landing() {
                     data-dish-slide-idx={idx}
                     data-testid={`landing-dish-card-${dish.id}`}
                     className={`landing-dish-slide-card ${isActive ? 'is-spotlight' : ''}`}
+                    {...getHoldBindProps(dish)}
                     onMouseEnter={() => setDeckIdx(idx)}
                     whileHover={{ y: -6 }}
                     whileTap={{ scale: 0.98 }}
@@ -1229,6 +1233,8 @@ export default function Landing() {
           </motion.div>
         )}
       </AnimatePresence>
+
+      <DishHoldZoomOverlay dish={zoomedDish} onRelease={releaseHold} />
     </div>
   );
 }
