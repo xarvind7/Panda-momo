@@ -5,11 +5,15 @@ import {
   Armchair,
   ArrowLeft,
   ArrowRight,
+  BarChart3,
   Bell,
   BellOff,
   Camera,
   Check,
+  CheckCircle2,
+  Clock,
   Coffee,
+  Command,
   Copy,
   Database,
   Download,
@@ -21,6 +25,7 @@ import {
   Gift,
   Home,
   Instagram,
+  KeyRound,
   Lock,
   LogOut,
   Package,
@@ -40,6 +45,7 @@ import {
   Users,
   UtensilsCrossed,
   Wifi,
+  XCircle,
 } from 'lucide-react';
 import { FoodQr, renderFoodQrStandeePng } from '../components/FoodQr';
 import { buildTableQrUrl } from '../landingSummary';
@@ -61,6 +67,7 @@ import {
   tableStatus,
   type MenuItem,
   type Order,
+  type PaymentRequest,
   type PromoOffer,
   type PromoPlatform,
   type Section,
@@ -69,6 +76,7 @@ import {
 import {
   addStockItem,
   addTable,
+  approvePaymentRequest,
   changeAdminPassword,
   checkAdminSession,
   clearOrdersAndCalls,
@@ -81,6 +89,7 @@ import {
   isChimeEnabled,
   logoutAdmin,
   playChime,
+  rejectPaymentRequest,
   restockItem,
   saveMenuItem,
   savePromoOffer,
@@ -89,6 +98,7 @@ import {
   toggleMenuAvailable,
   togglePromoActive,
   triggerSupabaseSync,
+  updateStaffAccessCode,
   updateStockQty,
   updateWifi,
   useNow,
@@ -98,6 +108,7 @@ import {
   verifyAdminLogin,
 } from '../store';
 import { SUPABASE_SCHEMA_SQL } from '../supabaseSync';
+import { playAnimeSfx } from '../themeAudio';
 import {
   ConfirmDialog,
   DeveloperContactButton,
@@ -111,17 +122,12 @@ import { showSakugaToast } from '../sakuga';
 import Nav from './Nav';
 import CrmOverviewTab from '../components/CrmOverviewTab';
 import CrmCustomersTab from '../components/CrmCustomersTab';
+import CrmAnalyticsTab from '../components/CrmAnalyticsTab';
+import CrmCommandPalette, { type AdminNavTab } from '../components/CrmCommandPalette';
+import CrmQuickOrderModal from '../components/CrmQuickOrderModal';
+import type { CustomerSegmentFilter } from '../crm';
 
-type AdminTab =
-  | 'overview'
-  | 'orders'
-  | 'customers'
-  | 'promos'
-  | 'menu'
-  | 'tables'
-  | 'stock'
-  | 'qr'
-  | 'settings';
+type AdminTab = AdminNavTab;
 type StatusFilter = 'all' | Order['status'];
 
 const PROMO_PLATFORM_META: Record<PromoPlatform, { label: string; placeholder: string }> = {
@@ -432,7 +438,23 @@ function AdminDashboard({ onLogout }: { onLogout: () => void }) {
   const [orderStatusFilter, setOrderStatusFilter] = useState<StatusFilter>('all');
   const [orderSearch, setOrderSearch] = useState('');
   const [pendingCustomerPhone, setPendingCustomerPhone] = useState<string | null>(null);
+  const [pendingCustomerSegment, setPendingCustomerSegment] = useState<CustomerSegmentFilter | null>(null);
   const [pendingAddCustomer, setPendingAddCustomer] = useState<boolean>(false);
+  const [cmdOpen, setCmdOpen] = useState(false);
+  const [quickOrderOpen, setQuickOrderOpen] = useState(false);
+  const [quickOrderPhone, setQuickOrderPhone] = useState<string | null>(null);
+
+  // Global Ctrl+K / Cmd+K Command Palette shortcut
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCmdOpen((v) => !v);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   // Menu search & category filter
   const categories = useMemo(() => catsOf(state.menu, false), [state.menu]);
@@ -475,6 +497,12 @@ function AdminDashboard({ onLogout }: { onLogout: () => void }) {
   const [wifiPass, setWifiPass] = useState(() => state.wifi.password);
   const [wifiErr, setWifiErr] = useState('');
   const [wifiSaved, setWifiSaved] = useState(false);
+
+  // Staff Unique Code (Floor Map, Kitchen, Reports access gate)
+  const [staffCode, setStaffCode] = useState(() => state.staffAccessCode || '2026');
+  const [staffCodeErr, setStaffCodeErr] = useState('');
+  const [staffCodeSaved, setStaffCodeSaved] = useState(false);
+  const [staffCodeCopied, setStaffCodeCopied] = useState(false);
 
   // Encrypted Admin password update state
   const [curPass, setCurPass] = useState('');
@@ -523,6 +551,50 @@ function AdminDashboard({ onLogout }: { onLogout: () => void }) {
     setWifiName(state.wifi.name);
     setWifiPass(state.wifi.password);
   }, [state.wifi.name, state.wifi.password]);
+
+  useEffect(() => {
+    if (state.staffAccessCode) {
+      setStaffCode(state.staffAccessCode);
+    }
+  }, [state.staffAccessCode]);
+
+  function handleSaveStaffCode(e: React.FormEvent) {
+    e.preventDefault();
+    const res = updateStaffAccessCode(staffCode);
+    if (!res.ok) {
+      setStaffCodeErr(res.error);
+      setStaffCodeSaved(false);
+      return;
+    }
+    setStaffCodeErr('');
+    setStaffCodeSaved(true);
+    showSakugaToast(
+      `Staff Unique Code "${res.code}" set ho gaya! Floor, Kitchen aur Reports ab isi code se khulenge.`,
+      'green',
+      'CODE SET!'
+    );
+    window.setTimeout(() => setStaffCodeSaved(false), 2600);
+  }
+
+  function handleGenerateRandomStaffCode() {
+    const randomNum = Math.floor(1000 + Math.random() * 9000);
+    const nextCode = `PM${randomNum}`;
+    setStaffCode(nextCode);
+    setStaffCodeErr('');
+  }
+
+  async function handleCopyStaffCode() {
+    const active = (state.staffAccessCode || staffCode || '').trim();
+    if (!active) return;
+    try {
+      await navigator.clipboard.writeText(active);
+      setStaffCodeCopied(true);
+      showSakugaToast(`Unique Code "${active}" copy ho gaya!`, 'green', 'COPIED');
+      window.setTimeout(() => setStaffCodeCopied(false), 2000);
+    } catch {
+      showSakugaToast(`Unique Code: ${active}`, 'gold', 'CODE');
+    }
+  }
 
   function handleSaveWifi(e: React.FormEvent) {
     e.preventDefault();
@@ -904,44 +976,102 @@ function AdminDashboard({ onLogout }: { onLogout: () => void }) {
     [state.promos]
   );
 
+  // Live pending payment requests submitted by Guests awaiting Admin confirmation
+  const pendingPayments = useMemo(
+    () =>
+      (state.paymentRequests || [])
+        .filter((p) => p.status === 'pending')
+        .sort((a, b) => b.createdAt - a.createdAt),
+    [state.paymentRequests]
+  );
+
+  // Play silky anime whoosh on Admin tab switch
+  const prevAdminTabRef = useRef<AdminTab>(tab);
+  useEffect(() => {
+    if (prevAdminTabRef.current !== tab) {
+      prevAdminTabRef.current = tab;
+      playAnimeSfx('whoosh', { force: true });
+    }
+  }, [tab]);
+
+  // Alert Admin with anime chime + toast the moment a new Guest submits payment
+  const prevPendingPayIdsRef = useRef<Set<string>>(new Set(pendingPayments.map((p) => p.id)));
+  useEffect(() => {
+    const prevIds = prevPendingPayIdsRef.current;
+    for (const p of pendingPayments) {
+      if (!prevIds.has(p.id)) {
+        playChime(true);
+        playAnimeSfx('alert', { force: true });
+        showSakugaToast(
+          `Table ${p.table} ne ${fmt(p.amount)} (${p.method}) submit kiya — Payment Received approve karo!`,
+          'gold',
+          'PAY!'
+        );
+      }
+    }
+    prevPendingPayIdsRef.current = new Set(pendingPayments.map((p) => p.id));
+  }, [pendingPayments]);
+
+  function handleApprovePayment(req: PaymentRequest) {
+    const res = approvePaymentRequest(req.id, 'Admin');
+    if (res.ok) {
+      playAnimeSfx('fanfare', { force: true });
+      showSakugaToast(
+        `Table ${req.table} ka ${fmt(req.amount)} payment approve ho gaya! Customer ko receipt mil gayi.`,
+        'green',
+        'APPROVED!'
+      );
+    } else {
+      showSakugaToast(res.error || 'Payment approve nahi ho paya.', 'red', 'ERR');
+    }
+  }
+
+  function handleRejectPayment(req: PaymentRequest) {
+    const res = rejectPaymentRequest(
+      req.id,
+      'Admin ne payment receive confirm nahi kiya. Kripya dubara verify karke submit karein.',
+      'Admin'
+    );
+    if (res.ok) {
+      playAnimeSfx('back', { force: true });
+      showSakugaToast(
+        `Table ${req.table} ka payment request reject kar diya gaya.`,
+        'red',
+        'REJECTED'
+      );
+    } else {
+      showSakugaToast(res.error || 'Request reject nahi ho payi.', 'red', 'ERR');
+    }
+  }
+
+  const todaySettledRevenue = useMemo(
+    () =>
+      state.orders
+        .filter((o) => o.paid && (o.paidAt ?? 0) >= state.dayStart)
+        .reduce((sum, o) => sum + orderTotal(o, state.menu), 0),
+    [state.orders, state.dayStart, state.menu]
+  );
+
   const navItems: Array<{
     id: AdminTab;
+    group: 'Operations' | 'Growth & CRM' | 'System';
     icon: ReactNode;
     label: string;
     badge?: number;
     badgeTone?: 'red' | 'neutral';
   }> = [
-    { id: 'overview', icon: <Home size={16} strokeWidth={2.2} />, label: 'Overview' },
+    { id: 'overview', group: 'Operations', icon: <Home size={16} strokeWidth={2.2} />, label: 'Overview' },
     {
       id: 'orders',
+      group: 'Operations',
       icon: <Receipt size={16} strokeWidth={2.2} />,
       label: 'Orders',
-      badge: liveOrders.length,
+      badge: liveOrders.length + pendingPayments.length,
       badgeTone: 'red',
     },
     {
-      id: 'customers',
-      icon: <Users size={16} strokeWidth={2.2} />,
-      label: 'Customers',
-      badge: (state.customers || []).length,
-      badgeTone: 'neutral',
-    },
-    {
-      id: 'promos',
-      icon: <Gift size={16} strokeWidth={2.2} />,
-      label: 'Promos',
-      badge: activePromoCount,
-      badgeTone: 'neutral',
-    },
-    {
-      id: 'menu',
-      icon: <UtensilsCrossed size={16} strokeWidth={2.2} />,
-      label: 'Menu',
-      badge: state.menu.length,
-      badgeTone: 'neutral',
-    },
-    {
       id: 'tables',
+      group: 'Operations',
       icon: <Armchair size={16} strokeWidth={2.2} />,
       label: 'Tables',
       badge: sortedTables.length,
@@ -949,14 +1079,47 @@ function AdminDashboard({ onLogout }: { onLogout: () => void }) {
     },
     {
       id: 'stock',
+      group: 'Operations',
       icon: <Package size={16} strokeWidth={2.2} />,
       label: 'Stock',
       badge: lowStock.length > 0 ? lowStock.length : undefined,
       badgeTone: 'red',
     },
-    { id: 'qr', icon: <QrCode size={16} strokeWidth={2.2} />, label: 'QR' },
-    { id: 'settings', icon: <Settings size={16} strokeWidth={2.2} />, label: 'Settings' },
+    {
+      id: 'customers',
+      group: 'Growth & CRM',
+      icon: <Users size={16} strokeWidth={2.2} />,
+      label: 'Customers',
+      badge: (state.customers || []).length,
+      badgeTone: 'neutral',
+    },
+    {
+      id: 'analytics',
+      group: 'Growth & CRM',
+      icon: <BarChart3 size={16} strokeWidth={2.2} />,
+      label: 'Analytics',
+    },
+    {
+      id: 'promos',
+      group: 'Growth & CRM',
+      icon: <Gift size={16} strokeWidth={2.2} />,
+      label: 'Promos',
+      badge: activePromoCount,
+      badgeTone: 'neutral',
+    },
+    {
+      id: 'menu',
+      group: 'System',
+      icon: <UtensilsCrossed size={16} strokeWidth={2.2} />,
+      label: 'Menu',
+      badge: state.menu.length,
+      badgeTone: 'neutral',
+    },
+    { id: 'qr', group: 'System', icon: <QrCode size={16} strokeWidth={2.2} />, label: 'QR Standees' },
+    { id: 'settings', group: 'System', icon: <Settings size={16} strokeWidth={2.2} />, label: 'Settings' },
   ];
+
+  const activeNavLabel = navItems.find((i) => i.id === tab)?.label || 'Overview';
 
   return (
     <div className="dark-page">
@@ -965,46 +1128,72 @@ function AdminDashboard({ onLogout }: { onLogout: () => void }) {
         {/* Sidebar / Mobile Tab Rail */}
         <aside className="crm-sidebar noprint" aria-label="Admin CRM navigation">
           <div className="crm-brand-box">
-            <Logo size={42} />
+            <Logo size={40} />
             <div style={{ minWidth: 0 }}>
               <div className="crm-brand-name">{BRAND}</div>
-              <div className="crm-brand-sub">Admin CRM</div>
+              <div className="crm-brand-sub">Admin CRM Suite</div>
             </div>
           </div>
 
+          <div className="crm-sidebar-pulse" aria-label="Today settled sales summary">
+            <span className="dark-sub" style={{ fontSize: 11.5 }}>Aaj ki Sale</span>
+            <strong className="tabular-nums" style={{ color: 'var(--gold)', fontSize: 16 }}>
+              {fmt(todaySettledRevenue)}
+            </strong>
+          </div>
+
           <div className="crm-nav-list" role="tablist" aria-label="Admin tabs">
-            {navItems.map((t) => {
+            {navItems.map((t, idx) => {
               const isAct = tab === t.id;
+              const showGroup = idx === 0 || navItems[idx - 1].group !== t.group;
               return (
-                <button
-                  key={t.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={isAct}
-                  className={`crm-nav-btn ${isAct ? 'on' : ''}`}
-                  onClick={() => setTab(t.id)}
-                >
-                  <span className="crm-nav-left">
-                    <span aria-hidden="true" style={{ display: 'inline-flex' }}>
-                      {t.icon}
+                <div key={t.id} className="crm-nav-slot">
+                  {showGroup && <div className="crm-nav-group-label">{t.group}</div>}
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={isAct}
+                    className={`crm-nav-btn ${isAct ? 'on' : ''}`}
+                    onClick={() => setTab(t.id)}
+                  >
+                    <span className="crm-nav-left">
+                      <span aria-hidden="true" style={{ display: 'inline-flex' }}>
+                        {t.icon}
+                      </span>
+                      <span>{t.label}</span>
                     </span>
-                    <span>{t.label}</span>
-                  </span>
-                  {typeof t.badge === 'number' && t.badge > 0 && (
-                    <span
-                      className={
-                        t.badgeTone === 'red' ? 'count-pill' : 'count-pill count-pill-muted'
-                      }
-                    >
-                      {t.badge}
-                    </span>
-                  )}
-                </button>
+                    {typeof t.badge === 'number' && t.badge > 0 && (
+                      <span
+                        className={
+                          t.badgeTone === 'red' ? 'count-pill' : 'count-pill count-pill-muted'
+                        }
+                      >
+                        {t.badge}
+                      </span>
+                    )}
+                  </button>
+                </div>
               );
             })}
           </div>
 
           <div className="crm-sidebar-foot">
+            <button
+              type="button"
+              className="btn-ghost-dark"
+              onClick={() => {
+                const next = !chimeOn;
+                setChimeOn(next);
+                setChimeEnabled(next);
+              }}
+            >
+              {chimeOn ? (
+                <Bell size={14} strokeWidth={2.2} aria-hidden="true" />
+              ) : (
+                <BellOff size={14} strokeWidth={2.2} aria-hidden="true" />
+              )}
+              <span>{chimeOn ? 'Order Alerts: ON' : 'Order Alerts: OFF'}</span>
+            </button>
             <DeveloperContactButton dark compact />
             <button type="button" className="btn-ghost-dark" onClick={onLogout}>
               <LogOut size={15} strokeWidth={2.2} aria-hidden="true" />
@@ -1015,6 +1204,50 @@ function AdminDashboard({ onLogout }: { onLogout: () => void }) {
 
         {/* Main Workspace */}
         <main className="crm-main">
+          {/* Executive Contextual Topbar */}
+          <div className="crm-workspace-topbar noprint">
+            <div className="crm-breadcrumb">
+              <span className="dark-sub">{BRAND} CRM</span>
+              <span className="dark-sub" aria-hidden="true">/</span>
+              <strong>{activeNavLabel}</strong>
+            </div>
+            <div className="crm-topbar-right">
+              <button
+                type="button"
+                className="btn-ghost-dark"
+                onClick={() => setTab('settings')}
+                title="Staff Unique Code for Floor, Kitchen & Reports — tap to configure"
+                style={{ fontSize: 12.5, padding: '6px 10px' }}
+              >
+                <KeyRound size={13} strokeWidth={2.2} style={{ color: '#FDE68A' }} aria-hidden="true" />
+                <span>Staff Code: <strong className="tabular-nums" style={{ color: '#FDE68A' }}>{state.staffAccessCode}</strong></span>
+              </button>
+              <button
+                type="button"
+                className="crm-cmd-trigger"
+                onClick={() => setCmdOpen(true)}
+                aria-label="Open quick command search (Ctrl+K)"
+              >
+                <Search size={14} strokeWidth={2.2} aria-hidden="true" />
+                <span>Search guests, orders, menu…</span>
+                <kbd className="crm-kbd">
+                  <Command size={10} strokeWidth={2.4} aria-hidden="true" />K
+                </kbd>
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => {
+                  setQuickOrderPhone(null);
+                  setQuickOrderOpen(true);
+                }}
+              >
+                <Plus size={14} strokeWidth={2.4} aria-hidden="true" />
+                <span>Quick Order</span>
+              </button>
+            </div>
+          </div>
+
           {syncMeta.supabase?.configured && !syncMeta.supabase.schemaReady && (
             <div
               className="d-card"
@@ -1090,11 +1323,52 @@ function AdminDashboard({ onLogout }: { onLogout: () => void }) {
             </div>
           )}
 
+          {pendingPayments.length > 0 && tab !== 'orders' && (
+            <motion.div
+              data-testid="admin-payment-top-banner"
+              className="admin-pay-top-banner"
+              initial={{ opacity: 0, y: -10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={SPRING}
+            >
+              <div className="admin-pay-top-left">
+                <span className="admin-pay-pulse-dot" aria-hidden="true" />
+                <div>
+                  <strong>
+                    {pendingPayments.length} Guest Payment Verification Pending
+                  </strong>
+                  <div className="dark-sub">
+                    Table {pendingPayments[0].table}
+                    {pendingPayments[0].customerName ? ` (${pendingPayments[0].customerName})` : ''} ·{' '}
+                    <strong>{fmt(pendingPayments[0].amount)}</strong> via {pendingPayments[0].method}
+                  </div>
+                </div>
+              </div>
+              <div className="admin-pay-top-actions">
+                <button
+                  type="button"
+                  className="btn btn-sm pay-approve-btn"
+                  onClick={() => handleApprovePayment(pendingPayments[0])}
+                >
+                  <CheckCircle2 size={14} strokeWidth={2.4} aria-hidden="true" />
+                  <span>Payment Received · Approve</span>
+                </button>
+                <button
+                  type="button"
+                  className="btn-ghost-dark"
+                  onClick={() => setTab('orders')}
+                >
+                  <span>Orders Kholo</span>
+                </button>
+              </div>
+            </motion.div>
+          )}
+
           <motion.div
             key={tab}
-            initial={{ opacity: 0, y: 6 }}
+            initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
           >
           {/* ============ 1. OVERVIEW ============ */}
           {tab === 'overview' && (
@@ -1102,6 +1376,10 @@ function AdminDashboard({ onLogout }: { onLogout: () => void }) {
               state={state}
               now={now}
               onNavigateTab={setTab}
+              onQuickOrder={() => {
+                setQuickOrderPhone(null);
+                setQuickOrderOpen(true);
+              }}
               onQuickAddMenu={() => {
                 setForm(emptyMenuForm(categories[0] || 'Chai'));
                 setTab('menu');
@@ -1120,6 +1398,91 @@ function AdminDashboard({ onLogout }: { onLogout: () => void }) {
           {/* ============ 2. ORDERS ============ */}
           {tab === 'orders' && (
             <div>
+              {pendingPayments.length > 0 && (
+                <section
+                  data-testid="admin-payment-approval-queue"
+                  className="admin-pay-queue"
+                  aria-label="Pending payment approvals"
+                >
+                  <div className="admin-pay-queue-head">
+                    <div className="dish-inline-label">
+                      <span className="admin-pay-pulse-dot" aria-hidden="true" />
+                      <h3>
+                        Payment Received Verification ({pendingPayments.length} Pending)
+                      </h3>
+                    </div>
+                    <span className="dark-sub">
+                      Verify karke Approve karo — customer ko turant receipt unlock ho jayegi
+                    </span>
+                  </div>
+
+                  <div className="admin-pay-queue-grid">
+                    {pendingPayments.map((req) => (
+                      <motion.div
+                        key={req.id}
+                        layout
+                        data-testid={`admin-pay-card-t${req.table}`}
+                        className="admin-pay-card"
+                        initial={{ opacity: 0, y: 10, scale: 0.97 }}
+                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                        transition={SPRING}
+                      >
+                        <div className="admin-pay-card-top">
+                          <div>
+                            <div className="admin-pay-card-title">
+                              Table {req.table}
+                              {req.customerName ? ` · ${req.customerName}` : ''}
+                            </div>
+                            <div className="dark-sub">
+                              Orders: {req.orderIds.map((id) => `#${shortId(id)}`).join(', ')}
+                              {req.customerPhone ? ` · ${req.customerPhone}` : ''} ·{' '}
+                              {agoMin(req.createdAt, now)} min pehle
+                            </div>
+                          </div>
+                          <div className="admin-pay-amount-box">
+                            <span className="admin-pay-method">{req.method}</span>
+                            <strong className="admin-pay-amount">{fmt(req.amount)}</strong>
+                          </div>
+                        </div>
+
+                        <div className="admin-pay-meta-strip">
+                          <span>Subtotal: {fmt(req.subtotal)}</span>
+                          {req.discount > 0 && (
+                            <span style={{ color: '#4ADE80' }}>Promo: -{fmt(req.discount)}</span>
+                          )}
+                          {req.tip > 0 && <span>Tip: {fmt(req.tip)}</span>}
+                          <span className="admin-pay-status-chip">
+                            <Clock size={11} strokeWidth={2.5} aria-hidden="true" />
+                            <span>Payment Received?</span>
+                          </span>
+                        </div>
+
+                        <div className="admin-pay-actions">
+                          <button
+                            type="button"
+                            data-testid={`approve-payment-t${req.table}`}
+                            className="btn pay-approve-btn"
+                            onClick={() => handleApprovePayment(req)}
+                          >
+                            <CheckCircle2 size={15} strokeWidth={2.4} aria-hidden="true" />
+                            <span>Payment Received · Approve</span>
+                          </button>
+                          <button
+                            type="button"
+                            data-testid={`reject-payment-t${req.table}`}
+                            className="btn-ghost-dark pay-reject-btn"
+                            onClick={() => handleRejectPayment(req)}
+                          >
+                            <XCircle size={15} strokeWidth={2.2} aria-hidden="true" />
+                            <span>Not Received · Reject</span>
+                          </button>
+                        </div>
+                      </motion.div>
+                    ))}
+                  </div>
+                </section>
+              )}
+
               <div className="crm-toolbar">
                 <div className="chip-row" role="group" aria-label="Order view">
                   <button
@@ -1165,6 +1528,17 @@ function AdminDashboard({ onLogout }: { onLogout: () => void }) {
                     <Download size={14} strokeWidth={2.2} aria-hidden="true" />
                     <span>Export CSV</span>
                   </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => {
+                      setQuickOrderPhone(null);
+                      setQuickOrderOpen(true);
+                    }}
+                  >
+                    <Plus size={14} strokeWidth={2.4} aria-hidden="true" />
+                    <span>POS Order</span>
+                  </button>
                 </div>
               </div>
 
@@ -1197,15 +1571,22 @@ function AdminDashboard({ onLogout }: { onLogout: () => void }) {
                     {displayedOrders.map((o) => {
                       const tot = orderTotal(o, state.menu);
                       const est = orderEst(o, state.menu);
+                      const orderPendingPay = !o.paid
+                        ? pendingPayments.find(
+                            (p) =>
+                              p.orderIds.includes(o.id) ||
+                              (o.table !== null && p.table === o.table)
+                          )
+                        : undefined;
                       return (
                         <motion.article
                           key={o.id}
                           layout
-                          initial={{ scale: 0.9, y: 20, opacity: 0 }}
+                          initial={{ scale: 0.94, y: 16, opacity: 0 }}
                           animate={{ scale: 1, y: 0, opacity: 1 }}
-                          exit={{ scale: 0.9, opacity: 0 }}
+                          exit={{ scale: 0.94, opacity: 0 }}
                           transition={SPRING}
-                          className="kds-card"
+                          className={`kds-card ${orderPendingPay ? 'kds-card-pay-pending' : ''}`}
                         >
                           <div className="kds-head">
                             <div>
@@ -1284,6 +1665,40 @@ function AdminDashboard({ onLogout }: { onLogout: () => void }) {
                             <span style={{ color: 'var(--gold)' }}>{fmt(tot)}</span>
                           </div>
 
+                          {orderPendingPay && (
+                            <div
+                              className="admin-order-pay-strip"
+                              data-testid={`order-pay-strip-${o.id}`}
+                            >
+                              <div className="admin-order-pay-head">
+                                <span className="admin-pay-pulse-dot" aria-hidden="true" />
+                                <span>
+                                  Payment Submitted ·{' '}
+                                  <strong>{fmt(orderPendingPay.amount)}</strong> (
+                                  {orderPendingPay.method}) — Payment Received?
+                                </span>
+                              </div>
+                              <div className="admin-order-pay-btns">
+                                <button
+                                  type="button"
+                                  className="btn btn-sm pay-approve-btn"
+                                  onClick={() => handleApprovePayment(orderPendingPay)}
+                                >
+                                  <CheckCircle2 size={14} strokeWidth={2.4} aria-hidden="true" />
+                                  <span>Payment Received · Approve</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn-ghost-dark pay-reject-btn"
+                                  onClick={() => handleRejectPayment(orderPendingPay)}
+                                >
+                                  <XCircle size={13} strokeWidth={2.2} aria-hidden="true" />
+                                  <span>Reject</span>
+                                </button>
+                              </div>
+                            </div>
+                          )}
+
                           {!o.paid && (
                             <div style={{ display: 'flex', gap: 8 }}>
                               {o.status === 'new' && (
@@ -1334,8 +1749,14 @@ function AdminDashboard({ onLogout }: { onLogout: () => void }) {
               now={now}
               initialSelectedPhone={pendingCustomerPhone}
               onClearInitialSelected={() => setPendingCustomerPhone(null)}
+              initialSegment={pendingCustomerSegment}
+              onClearInitialSegment={() => setPendingCustomerSegment(null)}
               initialOpenAddModal={pendingAddCustomer}
               onClearInitialAddModal={() => setPendingAddCustomer(false)}
+              onQuickOrderForCustomer={(phone) => {
+                setQuickOrderPhone(phone);
+                setQuickOrderOpen(true);
+              }}
               onRequestConfirm={(opts) =>
                 setConfirmState({
                   ...opts,
@@ -1345,6 +1766,19 @@ function AdminDashboard({ onLogout }: { onLogout: () => void }) {
                   },
                 })
               }
+            />
+          )}
+
+          {/* ============ ANALYTICS & REPORTS TAB ============ */}
+          {tab === 'analytics' && (
+            <CrmAnalyticsTab
+              state={state}
+              now={now}
+              onOpenCustomersSegment={(seg) => {
+                setPendingCustomerSegment(seg);
+                setTab('customers');
+              }}
+              onNavigateOrders={() => setTab('orders')}
             />
           )}
 
@@ -2620,6 +3054,115 @@ function AdminDashboard({ onLogout }: { onLogout: () => void }) {
                 <span>Settings</span>
               </h2>
 
+              {/* Unique Staff Access Code (Gates Floor Map, Kitchen Display & Owner Reports on Main Website) */}
+              <form
+                onSubmit={handleSaveStaffCode}
+                style={{
+                  background: 'rgba(245, 166, 35, 0.08)',
+                  border: '1px solid rgba(245, 166, 35, 0.35)',
+                  borderRadius: 16,
+                  padding: 16,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 12,
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                  <div>
+                    <strong className="dish-inline-label" style={{ fontSize: 16 }}>
+                      <KeyRound size={17} strokeWidth={2.2} style={{ color: 'var(--flame)' }} aria-hidden="true" />
+                      <span>Staff Unique Code (Floor / Kitchen / Reports)</span>
+                    </strong>
+                    <div className="dark-sub">
+                      Main website par Floor Map, Kitchen aur Reports options tabhi dikhenge jab yeh Unique Code daala jayega. Warna guests ko woh options bilkul show nahi honge.
+                    </div>
+                  </div>
+                  <span
+                    className="pill-badge"
+                    style={{
+                      background: 'rgba(217, 78, 40, 0.14)',
+                      color: 'var(--flame, #D94E28)',
+                      border: '1px solid rgba(217, 78, 40, 0.3)',
+                      fontWeight: 800,
+                    }}
+                  >
+                    Active Code: {state.staffAccessCode}
+                  </span>
+                </div>
+
+                <div style={{ display: 'flex', gap: 10, alignItems: 'flex-end', flexWrap: 'wrap' }}>
+                  <div style={{ flex: '1 1 220px' }}>
+                    <label htmlFor="staff-unique-code-input" className="d-label">
+                      Set Unique Access Code (3–20 chars, no spaces)
+                    </label>
+                    <input
+                      id="staff-unique-code-input"
+                      type="text"
+                      className="d-input"
+                      value={staffCode}
+                      onChange={(e) => {
+                        setStaffCode(e.target.value);
+                        if (staffCodeErr) setStaffCodeErr('');
+                      }}
+                      placeholder="e.g. 2026 ya PM7788"
+                      maxLength={20}
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    className="btn-ghost-dark"
+                    onClick={handleGenerateRandomStaffCode}
+                    style={{ height: 40 }}
+                  >
+                    <RefreshCw size={14} strokeWidth={2.2} aria-hidden="true" />
+                    <span>Random Code</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-ghost-dark"
+                    onClick={handleCopyStaffCode}
+                    style={{ height: 40 }}
+                  >
+                    {staffCodeCopied ? (
+                      <>
+                        <Check size={14} strokeWidth={2.4} aria-hidden="true" />
+                        <span>Copied!</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy size={14} strokeWidth={2.2} aria-hidden="true" />
+                        <span>Copy Code</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+
+                {staffCodeErr && (
+                  <div role="alert" className="admin-error">
+                    {staffCodeErr}
+                  </div>
+                )}
+
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+                  <div className="dark-sub" style={{ fontSize: 12.5 }}>
+                    Code badalte hi purane code wale sabhi devices par Floor, Kitchen aur Reports turant hide ho jayenge.
+                  </div>
+                  <button type="submit" className="btn btn-sm">
+                    {staffCodeSaved ? (
+                      <>
+                        <Check size={14} strokeWidth={2.5} aria-hidden="true" />
+                        <span>Unique Code Saved!</span>
+                      </>
+                    ) : (
+                      <>
+                        <Save size={14} strokeWidth={2.2} aria-hidden="true" />
+                        <span>Unique Code Save karo</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              </form>
+
               {/* Guest WiFi Settings */}
               <form
                 onSubmit={handleSaveWifi}
@@ -2985,6 +3528,44 @@ function AdminDashboard({ onLogout }: { onLogout: () => void }) {
           </motion.div>
         </main>
       </div>
+
+      <CrmCommandPalette
+        open={cmdOpen}
+        onClose={() => setCmdOpen(false)}
+        state={state}
+        now={now}
+        onNavigateTab={setTab}
+        onOpenCustomer={(phone) => {
+          setPendingCustomerPhone(phone);
+          setTab('customers');
+        }}
+        onOpenOrderSearch={(q) => {
+          setOrderView('all');
+          setOrderStatusFilter('all');
+          setOrderSearch(q);
+          setTab('orders');
+        }}
+        onOpenAddCustomer={() => {
+          setPendingAddCustomer(true);
+          setTab('customers');
+        }}
+        onOpenQuickOrder={() => {
+          setQuickOrderPhone(null);
+          setQuickOrderOpen(true);
+        }}
+        onOpenAddMenu={() => {
+          setForm(emptyMenuForm(categories[0] || 'Chai'));
+          setTab('menu');
+        }}
+      />
+
+      <CrmQuickOrderModal
+        key={quickOrderPhone || (quickOrderOpen ? 'open' : 'closed')}
+        open={quickOrderOpen}
+        onClose={() => setQuickOrderOpen(false)}
+        state={state}
+        preselectedPhone={quickOrderPhone}
+      />
 
       <ConfirmDialog
         open={Boolean(confirmState)}

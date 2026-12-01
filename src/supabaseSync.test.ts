@@ -114,6 +114,30 @@ describe('supabaseSync helpers', () => {
     };
 
     const seed = makeSeed(true, 1700000000000);
+    seed.paymentRequests = [
+      {
+        id: 'pay_sync_1',
+        table: 3,
+        orderIds: [2003],
+        subtotal: 120,
+        discount: 0,
+        tip: 12,
+        amount: 132,
+        parts: 1,
+        method: 'UPI',
+        customerName: 'Rohan',
+        status: 'pending',
+        createdAt: 1700000000000,
+      },
+    ];
+    seed.lastPaid[2] = {
+      total: 100,
+      tip: 10,
+      grand: 110,
+      method: 'UPI',
+      txnId: 'TXN-12345678',
+      at: 1700000000000,
+    };
     const pushRes = await pushSupabaseState(cfg, seed, 7, mockFetch);
     assert.equal(pushRes.ok, true);
     assert.equal(tables.get('orders')?.has('99999'), false);
@@ -127,6 +151,9 @@ describe('supabaseSync helpers', () => {
       assert.equal(fetchRes.state.orders.length, seed.orders.length);
       assert.equal(fetchRes.state.customers.length, seed.customers.length);
       assert.equal(fetchRes.state.promos.length, seed.promos.length);
+      assert.equal(fetchRes.state.paymentRequests.length, 1);
+      assert.equal(fetchRes.state.paymentRequests[0].id, 'pay_sync_1');
+      assert.equal(fetchRes.state.lastPaid[2]?.grand, 110);
       assert.ok(fetchRes.state.menu.every((m) => Boolean(m.img)));
     }
   });

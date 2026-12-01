@@ -1,15 +1,20 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
+  Cake,
   Check,
   Copy,
   Download,
   ExternalLink,
+  Megaphone,
   MessageCircle,
   Phone,
   Plus,
+  Receipt,
   Save,
   Search,
+  Send,
+  Tag,
   Trash2,
   UserCheck,
   UserPlus,
@@ -24,16 +29,20 @@ import {
   type State,
 } from '../data';
 import {
+  buildCustomWhatsAppUrl,
   buildCustomerInsights,
   buildWhatsAppMessageUrl,
+  CAMPAIGN_TEMPLATES,
   computeCrmSummary,
   customersToCsv,
   filterAndSortCustomers,
   formatRelativeVisit,
   PRESET_CRM_TAGS,
+  renderWhatsAppTemplate,
   type CustomerInsight,
   type CustomerSegmentFilter,
   type CustomerSortKey,
+  type OutreachTemplateKind,
 } from '../crm';
 import {
   addCustomerManual,
@@ -49,8 +58,11 @@ interface CrmCustomersTabProps {
   now: number;
   initialSelectedPhone?: string | null;
   onClearInitialSelected?: () => void;
+  initialSegment?: CustomerSegmentFilter | null;
+  onClearInitialSegment?: () => void;
   initialOpenAddModal?: boolean;
   onClearInitialAddModal?: () => void;
+  onQuickOrderForCustomer?: (phone: string) => void;
   onRequestConfirm: (opts: {
     title: string;
     message: string;
@@ -59,20 +71,37 @@ interface CrmCustomersTabProps {
   }) => void;
 }
 
+type ExtraQuickFilter = 'none' | 'birthdays' | 'high_value' | 'at_risk';
+
 export default function CrmCustomersTab({
   state,
   now,
   initialSelectedPhone,
   onClearInitialSelected,
+  initialSegment,
+  onClearInitialSegment,
   initialOpenAddModal,
   onClearInitialAddModal,
+  onQuickOrderForCustomer,
   onRequestConfirm,
 }: CrmCustomersTabProps) {
-  const [segment, setSegment] = useState<CustomerSegmentFilter>('all');
+  const [segment, setSegment] = useState<CustomerSegmentFilter>(initialSegment || 'all');
+  const [quickFilter, setQuickFilter] = useState<ExtraQuickFilter>('none');
   const [search, setSearch] = useState('');
   const [sortBy, setSortBy] = useState<CustomerSortKey>('recent');
   const [selectedPhone, setSelectedPhone] = useState<string | null>(initialSelectedPhone || null);
   const [showAddModal, setShowAddModal] = useState<boolean>(Boolean(initialOpenAddModal));
+
+  // Multi-select bulk CRM state
+  const [selectedPhones, setSelectedPhones] = useState<Set<string>>(new Set());
+  const [bulkTagValue, setBulkTagValue] = useState<string>('VIP');
+
+  // WhatsApp Campaign Studio Modal state
+  const [showCampaignModal, setShowCampaignModal] = useState(false);
+  const [campaignTemplateKind, setCampaignTemplateKind] = useState<OutreachTemplateKind>('promo');
+  const [campaignMessage, setCampaignMessage] = useState<string>(CAMPAIGN_TEMPLATES.promo.body);
+  const [campaignSentPhones, setCampaignSentPhones] = useState<Set<string>>(new Set());
+  const [campaignScope, setCampaignScope] = useState<'selected' | 'filtered' | 'vip' | 'dormant' | 'birthdays'>('filtered');
 
   // Add customer form state
   const [addName, setAddName] = useState('');
@@ -84,9 +113,11 @@ export default function CrmCustomersTab({
   const [addErr, setAddErr] = useState('');
 
   // Drawer editable fields
+  const [editName, setEditName] = useState('');
   const [editNotes, setEditNotes] = useState('');
   const [editBirthday, setEditBirthday] = useState('');
   const [customTagInput, setCustomTagInput] = useState('');
+  const [customPointsDelta, setCustomPointsDelta] = useState('');
 
   useEffect(() => {
     if (initialSelectedPhone) {
@@ -94,6 +125,14 @@ export default function CrmCustomersTab({
       onClearInitialSelected?.();
     }
   }, [initialSelectedPhone, onClearInitialSelected]);
+
+  useEffect(() => {
+    if (initialSegment) {
+      setSegment(initialSegment);
+      setQuickFilter('none');
+      onClearInitialSegment?.();
+    }
+  }, [initialSegment, onClearInitialSegment]);
 
   useEffect(() => {
     if (initialOpenAddModal) {
@@ -109,10 +148,25 @@ export default function CrmCustomersTab({
 
   const summary = useMemo(() => computeCrmSummary(insights), [insights]);
 
-  const filtered = useMemo(
+  const baseFiltered = useMemo(
     () => filterAndSortCustomers(insights, segment, search, sortBy),
     [insights, segment, search, sortBy]
   );
+
+  const filtered = useMemo(() => {
+    if (quickFilter === 'birthdays') {
+      return baseFiltered.filter(
+        (i) => i.daysUntilBirthday !== null && i.daysUntilBirthday <= 30
+      );
+    }
+    if (quickFilter === 'high_value') {
+      return baseFiltered.filter((i) => i.totalSpent >= 500);
+    }
+    if (quickFilter === 'at_risk') {
+      return baseFiltered.filter((i) => i.churnRisk === 'high');
+    }
+    return baseFiltered;
+  }, [baseFiltered, quickFilter]);
 
   const selectedInsight: CustomerInsight | null = useMemo(
     () => (selectedPhone ? insights.find((i) => i.customer.phone === selectedPhone) || null : null),
@@ -124,32 +178,108 @@ export default function CrmCustomersTab({
     [state.promos]
   );
 
+  const campaignRecipients = useMemo(() => {
+    if (campaignScope === 'selected') {
+      return insights.filter((i) => selectedPhones.has(i.customer.phone));
+    }
+    if (campaignScope === 'vip') {
+      return insights.filter((i) => i.tier === 'vip');
+    }
+    if (campaignScope === 'dormant') {
+      return insights.filter((i) => i.tier === 'dormant' || i.churnRisk === 'high');
+    }
+    if (campaignScope === 'birthdays') {
+      return insights.filter((i) => i.daysUntilBirthday !== null && i.daysUntilBirthday <= 30);
+    }
+    return filtered;
+  }, [campaignScope, insights, selectedPhones, filtered]);
+
   useEffect(() => {
     if (!selectedInsight) return;
+    setEditName(selectedInsight.customer.name);
     setEditNotes(selectedInsight.notes);
     setEditBirthday(selectedInsight.birthday);
     setCustomTagInput('');
+    setCustomPointsDelta('');
   }, [selectedInsight?.customer.phone]);
 
   useEffect(() => {
-    if (!selectedPhone && !showAddModal) return;
+    if (!selectedPhone && !showAddModal && !showCampaignModal) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (showAddModal) setShowAddModal(false);
+        if (showCampaignModal) setShowCampaignModal(false);
+        else if (showAddModal) setShowAddModal(false);
         else if (selectedPhone) setSelectedPhone(null);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [selectedPhone, showAddModal]);
+  }, [selectedPhone, showAddModal, showCampaignModal]);
 
-  function handleExportCsv() {
-    if (filtered.length === 0) {
+  const allVisibleSelected =
+    filtered.length > 0 && filtered.every((item) => selectedPhones.has(item.customer.phone));
+
+  function toggleSelectPhone(phone: string) {
+    setSelectedPhones((prev) => {
+      const next = new Set(prev);
+      if (next.has(phone)) next.delete(phone);
+      else next.add(phone);
+      return next;
+    });
+  }
+
+  function toggleSelectAllVisible() {
+    if (allVisibleSelected) {
+      setSelectedPhones(new Set());
+    } else {
+      setSelectedPhones(new Set(filtered.map((f) => f.customer.phone)));
+    }
+  }
+
+  function handleBulkAddTag() {
+    if (selectedPhones.size === 0 || !bulkTagValue) return;
+    let count = 0;
+    for (const phone of selectedPhones) {
+      const target = insights.find((i) => i.customer.phone === phone);
+      if (!target) continue;
+      if (!target.tags.includes(bulkTagValue)) {
+        updateCustomerProfile(phone, { tags: [...target.tags, bulkTagValue] });
+        count += 1;
+      }
+    }
+    showSakugaToast(
+      count > 0
+        ? `"${bulkTagValue}" tag ${count} customers par apply ho gaya!`
+        : `Selected customers par "${bulkTagValue}" tag pehle se hai.`,
+      'green',
+      'TAGGED!'
+    );
+  }
+
+  function handleBulkBonusPoints(delta: number) {
+    if (selectedPhones.size === 0) return;
+    let count = 0;
+    for (const phone of selectedPhones) {
+      const target = insights.find((i) => i.customer.phone === phone);
+      if (!target) continue;
+      adjustCustomerPoints(phone, delta, target.loyaltyPoints);
+      count += 1;
+    }
+    showSakugaToast(
+      `+${delta} bonus points ${count} customers ko add ho gaye!`,
+      'green',
+      `+${delta} PTS`
+    );
+  }
+
+  function handleExportCsv(customList?: CustomerInsight[]) {
+    const list = customList || filtered;
+    if (list.length === 0) {
       showSakugaToast('Export karne ke liye koi customer nahi hai.', 'gold', 'EMPTY');
       return;
     }
     try {
-      const csv = customersToCsv(filtered);
+      const csv = customersToCsv(list);
       const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
@@ -159,10 +289,29 @@ export default function CrmCustomersTab({
       link.click();
       document.body.removeChild(link);
       URL.revokeObjectURL(url);
-      showSakugaToast(`${filtered.length} customers CSV export ho gaya!`, 'green', 'CSV!');
+      showSakugaToast(`${list.length} customers CSV export ho gaya!`, 'green', 'CSV!');
     } catch {
       showSakugaToast('CSV download nahi ho paya.', 'red', 'ERR');
     }
+  }
+
+  function openCampaignStudio(defaultScope: 'selected' | 'filtered' | 'vip' | 'dormant' | 'birthdays') {
+    setCampaignScope(defaultScope);
+    setCampaignSentPhones(new Set());
+    if (defaultScope === 'birthdays') {
+      setCampaignTemplateKind('birthday');
+      setCampaignMessage(CAMPAIGN_TEMPLATES.birthday.body);
+    } else if (defaultScope === 'dormant') {
+      setCampaignTemplateKind('winback');
+      setCampaignMessage(CAMPAIGN_TEMPLATES.winback.body);
+    } else if (defaultScope === 'vip') {
+      setCampaignTemplateKind('vip_invite');
+      setCampaignMessage(CAMPAIGN_TEMPLATES.vip_invite.body);
+    } else {
+      setCampaignTemplateKind('promo');
+      setCampaignMessage(CAMPAIGN_TEMPLATES.promo.body);
+    }
+    setShowCampaignModal(true);
   }
 
   function handleAddCustomerSubmit(e: React.FormEvent) {
@@ -216,11 +365,27 @@ export default function CrmCustomersTab({
   function handleSaveDrawerProfile(e: React.FormEvent) {
     e.preventDefault();
     if (!selectedInsight) return;
+    const cleanName = editName.trim() || selectedInsight.customer.name;
     updateCustomerProfile(selectedInsight.customer.phone, {
+      name: cleanName,
       notes: editNotes,
       birthday: editBirthday,
     });
-    showSakugaToast(`${selectedInsight.customer.name} ka profile update ho gaya!`, 'green', 'SAVED!');
+    showSakugaToast(`${cleanName} ka profile update ho gaya!`, 'green', 'SAVED!');
+  }
+
+  function handleApplyCustomPoints(e: React.FormEvent) {
+    e.preventDefault();
+    if (!selectedInsight) return;
+    const delta = Math.round(Number(customPointsDelta));
+    if (!Number.isFinite(delta) || delta === 0) return;
+    adjustCustomerPoints(selectedInsight.customer.phone, delta, selectedInsight.loyaltyPoints);
+    showSakugaToast(
+      `${delta > 0 ? '+' : ''}${delta} points update ho gaye!`,
+      delta > 0 ? 'green' : 'gold',
+      'PTS!'
+    );
+    setCustomPointsDelta('');
   }
 
   const segments: Array<{ id: CustomerSegmentFilter; label: string; count: number }> = [
@@ -231,6 +396,8 @@ export default function CrmCustomersTab({
     { id: 'dormant', label: 'Follow-up', count: summary.dormantCount },
   ];
 
+  const previewTarget = campaignRecipients[0] || insights[0] || null;
+
   return (
     <div className="crm-stack">
       {/* Header Toolbar */}
@@ -238,14 +405,22 @@ export default function CrmCustomersTab({
         <div>
           <h1 className="crm-hero-title icon-heading" style={{ fontSize: 24 }}>
             <Users size={22} strokeWidth={2.2} style={{ color: 'var(--gold)' }} aria-hidden="true" />
-            <span>Customer CRM</span>
+            <span>Customer CRM &amp; Outreach Studio</span>
           </h1>
           <p className="dark-sub">
-            Guest profiles, lifetime spend, loyalty points aur 1-tap WhatsApp outreach
+            360° guest profiles, VIP progress, bulk tagging, loyalty wallet aur personalized WhatsApp campaigns
           </p>
         </div>
         <div className="crm-quick-actions">
-          <button type="button" className="btn-ghost-dark" onClick={handleExportCsv}>
+          <button
+            type="button"
+            className="btn-ghost-dark"
+            onClick={() => openCampaignStudio(selectedPhones.size > 0 ? 'selected' : 'filtered')}
+          >
+            <Megaphone size={14} strokeWidth={2.2} aria-hidden="true" />
+            <span>WhatsApp Campaign</span>
+          </button>
+          <button type="button" className="btn-ghost-dark" onClick={() => handleExportCsv()}>
             <Download size={14} strokeWidth={2.2} aria-hidden="true" />
             <span>Export CSV</span>
           </button>
@@ -271,7 +446,9 @@ export default function CrmCustomersTab({
             <span className="crm-kpi-tag crm-tone-blue">{summary.newCount} New</span>
           </div>
           <div className="kpi-val tabular-nums">{summary.totalCustomers}</div>
-          <div className="kpi-sub tabular-nums">QR scans &amp; walk-in records</div>
+          <div className="kpi-sub tabular-nums">
+            {summary.upcomingBirthdayCount} upcoming birthdays (30d)
+          </div>
         </div>
 
         <div className="kpi-card">
@@ -281,7 +458,7 @@ export default function CrmCustomersTab({
           </div>
           <div className="kpi-val tabular-nums">{summary.repeatRatePct}%</div>
           <div className="kpi-sub tabular-nums">
-            {summary.regularCount} Regular · {summary.dormantCount} Follow-up
+            {summary.regularCount} Regular · {summary.highRiskCount} at-risk
           </div>
         </div>
 
@@ -300,9 +477,83 @@ export default function CrmCustomersTab({
             <span className="crm-kpi-tag crm-tone-gold">Rewards</span>
           </div>
           <div className="kpi-val tabular-nums">{summary.totalLoyaltyPoints.toLocaleString('en-IN')}</div>
-          <div className="kpi-sub">1 pt per ₹10 bill settled</div>
+          <div className="kpi-sub">1 pt per ₹10 bill + 5 pts / visit</div>
         </div>
       </section>
+
+      {/* Multi-Select Bulk Action Bar */}
+      <AnimatePresence>
+        {selectedPhones.size > 0 && (
+          <motion.div
+            className="crm-bulk-bar"
+            initial={{ opacity: 0, y: -8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            transition={{ duration: 0.16 }}
+            role="region"
+            aria-label="Bulk customer actions"
+          >
+            <div className="crm-inline-meta">
+              <strong className="tabular-nums" style={{ color: 'var(--gold)' }}>
+                {selectedPhones.size} selected
+              </strong>
+              <button
+                type="button"
+                className="btn-ghost-dark btn-xs"
+                onClick={() => setSelectedPhones(new Set())}
+              >
+                Clear
+              </button>
+            </div>
+            <div className="crm-bulk-actions">
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <select
+                  className="d-select crm-bulk-select"
+                  value={bulkTagValue}
+                  onChange={(e) => setBulkTagValue(e.target.value)}
+                  aria-label="Select tag for bulk apply"
+                >
+                  {PRESET_CRM_TAGS.map((t) => (
+                    <option key={t} value={t}>
+                      {t}
+                    </option>
+                  ))}
+                </select>
+                <button type="button" className="btn-ghost-dark btn-xs" onClick={handleBulkAddTag}>
+                  <Tag size={12} strokeWidth={2.2} aria-hidden="true" />
+                  <span>Apply Tag</span>
+                </button>
+              </div>
+              <button
+                type="button"
+                className="btn-ghost-dark btn-xs"
+                onClick={() => handleBulkBonusPoints(50)}
+              >
+                <Plus size={12} strokeWidth={2.4} aria-hidden="true" />
+                <span>+50 Pts All</span>
+              </button>
+              <button
+                type="button"
+                className="btn-ghost-dark btn-xs"
+                onClick={() =>
+                  handleExportCsv(insights.filter((i) => selectedPhones.has(i.customer.phone)))
+                }
+              >
+                <Download size={12} strokeWidth={2.2} aria-hidden="true" />
+                <span>CSV</span>
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm btn-green btn-xs"
+                onClick={() => openCampaignStudio('selected')}
+              >
+                <Megaphone size={12} strokeWidth={2.3} aria-hidden="true" />
+                <span>Campaign ({selectedPhones.size})</span>
+              </button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Filter, Search & Sort Controls */}
       <section className="d-card crm-directory-card" aria-label="Customer directory">
@@ -350,21 +601,44 @@ export default function CrmCustomersTab({
           </div>
         </div>
 
+        {/* Secondary Smart Filters Row */}
+        <div className="crm-quick-filter-row" role="group" aria-label="Smart CRM filters">
+          <span className="dark-sub" style={{ fontSize: 12 }}>Smart Lens:</span>
+          {(
+            [
+              { id: 'none', label: 'All Matching' },
+              { id: 'high_value', label: 'High Spend (₹500+)' },
+              { id: 'birthdays', label: `Birthdays (${summary.upcomingBirthdayCount})` },
+              { id: 'at_risk', label: `At-Risk (${summary.highRiskCount})` },
+            ] as Array<{ id: ExtraQuickFilter; label: string }>
+          ).map((f) => (
+            <button
+              key={f.id}
+              type="button"
+              className={`crm-lens-btn ${quickFilter === f.id ? 'on' : ''}`}
+              onClick={() => setQuickFilter(f.id)}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
+
         {/* High-Density Data Table */}
         {filtered.length === 0 ? (
           <div className="crm-empty-box">
             <p className="dark-sub">
-              {search || segment !== 'all'
-                ? 'Is search ya segment mein koi customer nahi mila.'
+              {search || segment !== 'all' || quickFilter !== 'none'
+                ? 'Is filter ya search mein koi customer nahi mila.'
                 : 'Abhi koi customer record nahi hai. Guest QR scan karega ya aap + Add Customer se add kar sakte ho.'}
             </p>
-            {(search || segment !== 'all') && (
+            {(search || segment !== 'all' || quickFilter !== 'none') && (
               <button
                 type="button"
                 className="btn-ghost-dark"
                 onClick={() => {
                   setSearch('');
                   setSegment('all');
+                  setQuickFilter('none');
                 }}
               >
                 Filters reset karo
@@ -378,8 +652,17 @@ export default function CrmCustomersTab({
               <table className="crm-table">
                 <thead>
                   <tr>
+                    <th style={{ width: 34 }}>
+                      <input
+                        type="checkbox"
+                        checked={allVisibleSelected}
+                        onChange={toggleSelectAllVisible}
+                        aria-label="Select all visible customers"
+                        className="crm-checkbox"
+                      />
+                    </th>
                     <th>Guest</th>
-                    <th>Segment</th>
+                    <th>Segment &amp; Risk</th>
                     <th>Visits</th>
                     <th>Favorite Dish</th>
                     <th className="num">Spend</th>
@@ -390,11 +673,21 @@ export default function CrmCustomersTab({
                 <tbody>
                   {filtered.map((item) => {
                     const isSel = selectedPhone === item.customer.phone;
+                    const isChecked = selectedPhones.has(item.customer.phone);
                     return (
                       <tr
                         key={item.customer.phone}
                         className={`crm-tr ${isSel ? 'selected' : ''}`}
                       >
+                        <td>
+                          <input
+                            type="checkbox"
+                            checked={isChecked}
+                            onChange={() => toggleSelectPhone(item.customer.phone)}
+                            aria-label={`Select ${item.customer.name}`}
+                            className="crm-checkbox"
+                          />
+                        </td>
                         <td>
                           <button
                             type="button"
@@ -416,7 +709,21 @@ export default function CrmCustomersTab({
                           </button>
                         </td>
                         <td>
-                          <span className={`crm-tier-txt tier-${item.tier}`}>{item.tierLabel}</span>
+                          <div className="crm-inline-meta" style={{ gap: 6 }}>
+                            <span className={`crm-tier-txt tier-${item.tier}`}>{item.tierLabel}</span>
+                            {item.daysUntilBirthday !== null && item.daysUntilBirthday <= 14 && (
+                              <span className="dark-sub tabular-nums" style={{ fontSize: 11.5, color: 'var(--gold)' }}>
+                                · {item.daysUntilBirthday === 0 ? 'Bday Today' : `Bday ${item.daysUntilBirthday}d`}
+                              </span>
+                            )}
+                          </div>
+                          <div className="dark-sub" style={{ fontSize: 11.5 }}>
+                            {item.churnRisk === 'high'
+                              ? 'High churn risk'
+                              : item.churnRisk === 'medium'
+                                ? 'Check-in due'
+                                : 'Active'}
+                          </div>
                         </td>
                         <td className="tabular-nums">
                           <div>{item.customer.visits} {item.customer.visits === 1 ? 'visit' : 'visits'}</div>
@@ -449,7 +756,11 @@ export default function CrmCustomersTab({
                             <a
                               href={buildWhatsAppMessageUrl(
                                 item.customer,
-                                item.tier === 'dormant' ? 'winback' : 'promo',
+                                item.daysUntilBirthday !== null && item.daysUntilBirthday <= 7
+                                  ? 'birthday'
+                                  : item.tier === 'dormant'
+                                    ? 'winback'
+                                    : 'promo',
                                 activePromo
                               )}
                               target="_blank"
@@ -545,9 +856,9 @@ export default function CrmCustomersTab({
               aria-modal="true"
               aria-label={`${selectedInsight.customer.name} customer profile`}
               className="crm-drawer"
-              initial={{ x: 420 }}
+              initial={{ x: 440 }}
               animate={{ x: 0 }}
-              exit={{ x: 420 }}
+              exit={{ x: 440 }}
               transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
               onClick={(e) => e.stopPropagation()}
             >
@@ -559,7 +870,7 @@ export default function CrmCustomersTab({
                   </div>
                   <div style={{ minWidth: 0 }}>
                     <div className="crm-inline-meta">
-                      <h2 style={{ fontSize: 21 }}>{selectedInsight.customer.name}</h2>
+                      <h2 style={{ fontSize: 20 }}>{selectedInsight.customer.name}</h2>
                       <span className={`crm-tier-txt tier-${selectedInsight.tier}`}>
                         {selectedInsight.tierLabel}
                       </span>
@@ -583,7 +894,45 @@ export default function CrmCustomersTab({
               </div>
 
               <div className="crm-drawer-body">
-                {/* 3 Profile Metrics + Loyalty Points Controls */}
+                {/* VIP Tier Progress & Churn Status */}
+                <div className="crm-vip-progress-box">
+                  <div className="crm-inline-between" style={{ fontSize: 12.5 }}>
+                    <strong>{selectedInsight.vipNextStep}</strong>
+                    <span className="dark-sub tabular-nums">{selectedInsight.vipProgressPct}%</span>
+                  </div>
+                  <div className="crm-rank-bar-bg" style={{ marginTop: 6 }}>
+                    <div
+                      className="crm-rank-bar-fill"
+                      style={{ width: `${selectedInsight.vipProgressPct}%` }}
+                    />
+                  </div>
+                  <div className="crm-inline-between dark-sub" style={{ fontSize: 11.5, marginTop: 6 }}>
+                    <span>
+                      Retention Status:{' '}
+                      <strong
+                        style={{
+                          color:
+                            selectedInsight.churnRisk === 'high'
+                              ? '#FF8A75'
+                              : selectedInsight.churnRisk === 'medium'
+                                ? 'var(--gold)'
+                                : '#5BE39A',
+                        }}
+                      >
+                        {selectedInsight.churnRisk === 'high'
+                          ? 'Follow-up Needed'
+                          : selectedInsight.churnRisk === 'medium'
+                            ? 'Warm'
+                            : 'Active & Healthy'}
+                      </strong>
+                    </span>
+                    <span className="tabular-nums">
+                      Last visit: {formatRelativeVisit(selectedInsight.customer.lastVisitAt, now)}
+                    </span>
+                  </div>
+                </div>
+
+                {/* 3 Profile Metrics + Flexible Loyalty Points Controls */}
                 <div className="crm-profile-stats">
                   <div className="crm-pstat">
                     <span className="dark-sub">Lifetime Spend</span>
@@ -602,7 +951,7 @@ export default function CrmCustomersTab({
                     </span>
                   </div>
                   <div className="crm-pstat">
-                    <span className="dark-sub">Loyalty Points</span>
+                    <span className="dark-sub">Loyalty Wallet</span>
                     <strong className="tabular-nums" style={{ color: '#5BE39A' }}>
                       {selectedInsight.loyaltyPoints} pts
                     </strong>
@@ -641,13 +990,59 @@ export default function CrmCustomersTab({
                   </div>
                 </div>
 
-                {/* 1-Tap Personalized WhatsApp, Visit Check-in & Call Actions */}
+                {/* Custom Points Adjustment */}
+                <form onSubmit={handleApplyCustomPoints} className="crm-inline-form">
+                  <input
+                    type="number"
+                    className="d-input"
+                    value={customPointsDelta}
+                    onChange={(e) => setCustomPointsDelta(e.target.value)}
+                    placeholder="Custom pts adjust (e.g. 100 ya -30)"
+                    aria-label="Custom loyalty points adjustment"
+                  />
+                  <button type="submit" className="btn-ghost-dark" style={{ whiteSpace: 'nowrap' }}>
+                    Update Pts
+                  </button>
+                </form>
+
+                {/* Top Dishes Ordered by This Guest */}
+                {selectedInsight.topDishes.length > 0 && (
+                  <div className="crm-drawer-section">
+                    <div className="crm-sub-label">Guest Favourite Dishes</div>
+                    <div className="crm-list-gap" style={{ gap: 6 }}>
+                      {selectedInsight.topDishes.map((d) => (
+                        <div key={d.name} className="crm-inline-between" style={{ fontSize: 13 }}>
+                          <span>{d.name}</span>
+                          <strong className="tabular-nums" style={{ color: 'var(--gold)' }}>
+                            {d.qty}× ordered
+                          </strong>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* 1-Tap Personalized WhatsApp, POS Order, Visit Check-in & Call Actions */}
                 <div className="crm-drawer-section">
                   <div className="crm-sub-label">Quick Actions &amp; Outreach</div>
                   <div className="crm-outreach-grid">
+                    {onQuickOrderForCustomer && (
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={() => {
+                          const phone = selectedInsight.customer.phone;
+                          setSelectedPhone(null);
+                          onQuickOrderForCustomer(phone);
+                        }}
+                      >
+                        <Receipt size={14} strokeWidth={2.2} aria-hidden="true" />
+                        <span>New POS Order</span>
+                      </button>
+                    )}
                     <button
                       type="button"
-                      className="btn btn-sm"
+                      className="btn-ghost-dark"
                       onClick={() => {
                         recordCustomerVisit(selectedInsight.customer.phone);
                         showSakugaToast(
@@ -671,13 +1066,13 @@ export default function CrmCustomersTab({
                       <ExternalLink size={12} strokeWidth={2.2} aria-hidden="true" />
                     </a>
                     <a
-                      href={buildWhatsAppMessageUrl(selectedInsight.customer, 'thanks', activePromo)}
+                      href={buildWhatsAppMessageUrl(selectedInsight.customer, 'birthday', activePromo)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="btn-ghost-dark"
                     >
-                      <span>Thank You</span>
-                      <ExternalLink size={12} strokeWidth={2.2} aria-hidden="true" />
+                      <Cake size={13} strokeWidth={2.2} aria-hidden="true" />
+                      <span>Birthday Wish</span>
                     </a>
                     <a
                       href={buildWhatsAppMessageUrl(selectedInsight.customer, 'winback', activePromo)}
@@ -739,7 +1134,7 @@ export default function CrmCustomersTab({
                       className="d-input"
                       value={customTagInput}
                       onChange={(e) => setCustomTagInput(e.target.value)}
-                      placeholder="Custom tag jodo (e.g. Jain Food)"
+                      placeholder="Custom tag jodo (e.g. Extra Spicy)"
                       aria-label="Custom tag"
                     />
                     <button type="submit" className="btn-ghost-dark">
@@ -748,10 +1143,22 @@ export default function CrmCustomersTab({
                   </form>
                 </div>
 
-                {/* Staff Notes & Birthday */}
+                {/* Profile Name, Birthday & Staff Notes */}
                 <form onSubmit={handleSaveDrawerProfile} className="crm-drawer-section">
-                  <div className="crm-sub-label">Preferences, Notes &amp; Birthday</div>
+                  <div className="crm-sub-label">Profile Details, Notes &amp; Birthday</div>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                    <div>
+                      <label htmlFor="crm-edit-name" className="d-label">
+                        Guest Name
+                      </label>
+                      <input
+                        id="crm-edit-name"
+                        type="text"
+                        className="d-input"
+                        value={editName}
+                        onChange={(e) => setEditName(e.target.value)}
+                      />
+                    </div>
                     <div>
                       <label htmlFor="crm-edit-bday" className="d-label">
                         Birthday (optional)
@@ -779,7 +1186,7 @@ export default function CrmCustomersTab({
                     </div>
                     <button type="submit" className="btn btn-sm">
                       <Save size={14} strokeWidth={2.2} aria-hidden="true" />
-                      <span>Save Profile Notes</span>
+                      <span>Save Profile</span>
                     </button>
                   </div>
                 </form>
@@ -795,7 +1202,7 @@ export default function CrmCustomersTab({
                     </p>
                   ) : (
                     <div className="crm-list-gap">
-                      {selectedInsight.orders.slice(0, 10).map((ord) => (
+                      {selectedInsight.orders.slice(0, 12).map((ord) => (
                         <div key={ord.id} className="crm-history-row">
                           <div className="crm-inline-between">
                             <strong className="tabular-nums">
@@ -850,6 +1257,187 @@ export default function CrmCustomersTab({
                 </div>
               </div>
             </motion.aside>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* ============ WHATSAPP CAMPAIGN STUDIO MODAL ============ */}
+      <AnimatePresence>
+        {showCampaignModal && (
+          <motion.div
+            className="modal-backdrop"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setShowCampaignModal(false)}
+          >
+            <motion.div
+              role="dialog"
+              aria-modal="true"
+              aria-label="WhatsApp Campaign Studio"
+              className="crm-modal-card crm-campaign-modal"
+              initial={{ scale: 0.95, opacity: 0, y: 12 }}
+              animate={{ scale: 1, opacity: 1, y: 0 }}
+              exit={{ scale: 0.95, opacity: 0, y: 12 }}
+              transition={{ duration: 0.16 }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="crm-inline-between" style={{ marginBottom: 12 }}>
+                <div>
+                  <h2 className="icon-heading" style={{ fontSize: 20 }}>
+                    <Megaphone size={18} strokeWidth={2.2} style={{ color: 'var(--gold)' }} aria-hidden="true" />
+                    <span>WhatsApp Campaign Studio</span>
+                  </h2>
+                  <p className="dark-sub">
+                    Personalized variable templates + 1-tap send queue ({campaignRecipients.length} recipients)
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="btn-ghost-dark"
+                  aria-label="Campaign modal band karo"
+                  onClick={() => setShowCampaignModal(false)}
+                >
+                  <X size={16} strokeWidth={2.4} aria-hidden="true" />
+                </button>
+              </div>
+
+              <div className="crm-stack" style={{ gap: 12 }}>
+                {/* Audience Selector */}
+                <div>
+                  <span className="d-label">Target Audience</span>
+                  <div className="crm-seg-group" role="tablist" aria-label="Campaign audience">
+                    {(
+                      [
+                        ...(selectedPhones.size > 0
+                          ? [{ id: 'selected' as const, label: `Selected (${selectedPhones.size})` }]
+                          : []),
+                        { id: 'filtered' as const, label: `Current View (${filtered.length})` },
+                        { id: 'vip' as const, label: `VIP (${summary.vipCount})` },
+                        { id: 'dormant' as const, label: `Follow-up (${summary.dormantCount})` },
+                        { id: 'birthdays' as const, label: `Birthdays (${summary.upcomingBirthdayCount})` },
+                      ]
+                    ).map((aud) => (
+                      <button
+                        key={aud.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={campaignScope === aud.id}
+                        className={`crm-seg-btn ${campaignScope === aud.id ? 'on' : ''}`}
+                        onClick={() => setCampaignScope(aud.id)}
+                      >
+                        {aud.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Preset Templates */}
+                <div>
+                  <span className="d-label">Message Template</span>
+                  <div className="crm-tag-toggle-row" style={{ marginBottom: 8 }}>
+                    {(Object.keys(CAMPAIGN_TEMPLATES) as OutreachTemplateKind[]).map((kind) => (
+                      <button
+                        key={kind}
+                        type="button"
+                        className={`crm-tag-toggle ${campaignTemplateKind === kind ? 'on' : ''}`}
+                        onClick={() => {
+                          setCampaignTemplateKind(kind);
+                          setCampaignMessage(CAMPAIGN_TEMPLATES[kind].body);
+                        }}
+                      >
+                        {CAMPAIGN_TEMPLATES[kind].label}
+                      </button>
+                    ))}
+                  </div>
+                  <textarea
+                    rows={3}
+                    className="d-textarea"
+                    value={campaignMessage}
+                    onChange={(e) => setCampaignMessage(e.target.value)}
+                    aria-label="Campaign WhatsApp message text"
+                  />
+                  <div className="crm-quick-filter-row" style={{ marginTop: 6, paddingTop: 0, borderTop: 'none' }}>
+                    <span className="dark-sub" style={{ fontSize: 11.5 }}>Insert token:</span>
+                    {['{name}', '{points}', '{dish}', '{offer}'].map((tok) => (
+                      <button
+                        key={tok}
+                        type="button"
+                        className="crm-lens-btn"
+                        onClick={() => setCampaignMessage((m) => `${m}${m.endsWith(' ') ? '' : ' '}${tok}`)}
+                      >
+                        {tok}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Live Message Preview */}
+                {previewTarget && (
+                  <div className="crm-preview-bubble">
+                    <div className="crm-sub-label" style={{ marginBottom: 4 }}>
+                      Live Preview for {previewTarget.customer.name}
+                    </div>
+                    <p style={{ margin: 0, fontSize: 13, lineHeight: 1.5, color: '#E2E8F0' }}>
+                      {renderWhatsAppTemplate(campaignMessage, previewTarget, activePromo)}
+                    </p>
+                  </div>
+                )}
+
+                {/* 1-Tap Recipient Send Queue */}
+                <div>
+                  <div className="crm-inline-between" style={{ marginBottom: 6 }}>
+                    <span className="d-label" style={{ margin: 0 }}>
+                      Send Queue ({campaignSentPhones.size}/{campaignRecipients.length} sent)
+                    </span>
+                  </div>
+                  {campaignRecipients.length === 0 ? (
+                    <p className="dark-sub">Is audience segment mein abhi koi guest nahi hai.</p>
+                  ) : (
+                    <div className="crm-campaign-queue">
+                      {campaignRecipients.map((item) => {
+                        const rendered = renderWhatsAppTemplate(campaignMessage, item, activePromo);
+                        const sent = campaignSentPhones.has(item.customer.phone);
+                        return (
+                          <div key={item.customer.phone} className="crm-order-row">
+                            <div style={{ minWidth: 0 }}>
+                              <div className="crm-inline-meta">
+                                <strong>{item.customer.name}</strong>
+                                <span className={`crm-tier-txt tier-${item.tier}`}>{item.tierLabel}</span>
+                              </div>
+                              <div className="dark-sub tabular-nums" style={{ fontSize: 12 }}>
+                                +91 {item.customer.phone} · {item.loyaltyPoints} pts
+                              </div>
+                            </div>
+                            <a
+                              href={buildCustomWhatsAppUrl(item.customer.phone, rendered)}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className={`btn btn-sm btn-xs ${sent ? 'btn-ghost-dark' : 'btn-green'}`}
+                              onClick={() =>
+                                setCampaignSentPhones((prev) => new Set(prev).add(item.customer.phone))
+                              }
+                            >
+                              {sent ? (
+                                <>
+                                  <Check size={12} strokeWidth={2.5} aria-hidden="true" />
+                                  <span>Sent</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Send size={12} strokeWidth={2.2} aria-hidden="true" />
+                                  <span>Send</span>
+                                </>
+                              )}
+                            </a>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </motion.div>
           </motion.div>
         )}
       </AnimatePresence>

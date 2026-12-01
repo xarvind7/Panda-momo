@@ -1,14 +1,64 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, MotionConfig } from 'framer-motion';
-import Landing from './pages/Landing';
-import Customer from './pages/Customer';
-import Admin from './pages/Admin';
-import Staff from './pages/Staff';
-import Kitchen from './pages/Kitchen';
-import Owner from './pages/Owner';
-import { SakugaCanvas, SakugaToastHost } from './ui';
+import { ChaiGlass, Logo, OfflineIndicator, SakugaCanvas, SakugaToastHost } from './ui';
 import { inferSfxFromLabel, triggerSakuga } from './sakuga';
 import { classifyAnimeTouchSound, initThemeMode, playAnimeSfx } from './themeAudio';
+import StaffAccessGate from './components/StaffAccessGate';
+
+const Landing = lazy(() => import('./pages/Landing'));
+const Customer = lazy(() => import('./pages/Customer'));
+const Admin = lazy(() => import('./pages/Admin'));
+const Staff = lazy(() => import('./pages/Staff'));
+const Kitchen = lazy(() => import('./pages/Kitchen'));
+const Owner = lazy(() => import('./pages/Owner'));
+
+function RouteLoadingShell() {
+  return (
+    <div
+      data-testid="panda-route-loader"
+      className="panda-route-loader"
+      role="status"
+      aria-live="polite"
+      aria-busy="true"
+    >
+      <div className="panda-loader-card">
+        <div className="panda-loader-stage">
+          <div className="panda-loader-orbit" aria-hidden="true" />
+          <div className="panda-loader-glow" aria-hidden="true" />
+          <div className="panda-loader-steam" aria-hidden="true">
+            <span className="steam-wisp wisp-1" />
+            <span className="steam-wisp wisp-2" />
+            <span className="steam-wisp wisp-3" />
+          </div>
+          <div className="panda-loader-mascot">
+            <Logo size={64} />
+          </div>
+          <div className="panda-loader-chai" aria-hidden="true">
+            <ChaiGlass fill={90} done />
+          </div>
+        </div>
+
+        <div className="panda-loader-copy">
+          <span className="panda-loader-kicker">PANDA MOMO CAFÉ</span>
+          <h2 className="panda-loader-title">Garma-Garam Taiyaar Ho Raha Hai…</h2>
+          <p className="panda-loader-sub">
+            Kadak Kulhad Chai aur Steaming Momos parose ja rahe hain
+          </p>
+        </div>
+
+        <div className="panda-loader-bar-track" aria-hidden="true">
+          <div className="panda-loader-bar-fill" />
+        </div>
+
+        <div className="panda-loader-dots" aria-hidden="true">
+          <span className="panda-dot dot-1">🥟</span>
+          <span className="panda-dot dot-2">☕</span>
+          <span className="panda-dot dot-3">✨</span>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 function readHash(): string {
   if (window.location.hash) {
@@ -78,16 +128,25 @@ export default function App() {
       const target = ev.target as Element | null;
       if (!target) return;
       const btn = target.closest(
-        'button.btn, button.add-outline-btn, button.coaster-btn, button.chip, button.chip-dark, button.cat-pill, button.cart-bar, button.stepper-btn, button.guest-qr-btn, button.coaster-qr-btn, button.quick-help-card'
+        'button.btn, button.add-outline-btn, button.coaster-btn, button.chip, button.chip-dark, button.cat-pill, button.cart-bar, button.stepper-btn, button.guest-qr-btn, button.coaster-qr-btn, button.quick-help-card, button.pay-approve-btn'
       ) as HTMLButtonElement | null;
       if (!btn || btn.disabled) return;
 
       const label = (btn.textContent || btn.getAttribute('aria-label') || '').trim();
       const sfx = inferSfxFromLabel(label);
 
-      if (btn.classList.contains('btn') || btn.classList.contains('coaster-btn') || btn.classList.contains('cart-bar')) {
+      if (
+        btn.classList.contains('btn') ||
+        btn.classList.contains('coaster-btn') ||
+        btn.classList.contains('cart-bar') ||
+        btn.classList.contains('pay-approve-btn')
+      ) {
         triggerSakuga(btn, 'primary', sfx);
-      } else if (btn.classList.contains('add-outline-btn') || btn.classList.contains('stepper-btn') || btn.classList.contains('quick-help-card')) {
+      } else if (
+        btn.classList.contains('add-outline-btn') ||
+        btn.classList.contains('stepper-btn') ||
+        btn.classList.contains('quick-help-card')
+      ) {
         triggerSakuga(btn, 'spark', btn.classList.contains('add-outline-btn') ? 'ADD!' : sfx);
       } else if (btn.classList.contains('cat-pill')) {
         triggerSakuga(btn, 'slash');
@@ -96,11 +155,37 @@ export default function App() {
       }
     };
 
+    let rafSpotId: number | null = null;
+    const onPointerMove = (ev: PointerEvent) => {
+      if (ev.pointerType === 'touch') return;
+      const target = ev.target as Element | null;
+      if (!target) return;
+      const card = target.closest(
+        '.menu-card, .menu-combo-card, .bento-card, .g-card, .d-card, .kpi-card, .crm-cust-card, .coaster-btn, .floor-tabletop, .thankyou-celebration-card'
+      ) as HTMLElement | null;
+      if (!card) return;
+      const clientX = ev.clientX;
+      const clientY = ev.clientY;
+      if (rafSpotId !== null) cancelAnimationFrame(rafSpotId);
+      rafSpotId = requestAnimationFrame(() => {
+        const rect = card.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) {
+          const x = Math.round(clientX - rect.left);
+          const y = Math.round(clientY - rect.top);
+          card.style.setProperty('--mx', `${x}px`);
+          card.style.setProperty('--my', `${y}px`);
+        }
+      });
+    };
+
     document.addEventListener('pointerdown', onPointerDown, true);
     document.addEventListener('click', onClick, true);
+    document.addEventListener('pointermove', onPointerMove, { passive: true });
     return () => {
+      if (rafSpotId !== null) cancelAnimationFrame(rafSpotId);
       document.removeEventListener('pointerdown', onPointerDown, true);
       document.removeEventListener('click', onClick, true);
+      document.removeEventListener('pointermove', onPointerMove);
     };
   }, []);
 
@@ -118,31 +203,55 @@ export default function App() {
     page = <Admin />;
   } else if (hash.startsWith('#/staff')) {
     routeGroup = 'staff';
-    page = <Staff />;
+    page = (
+      <StaffAccessGate workspaceTitle="Waiter Floor Map">
+        <Staff />
+      </StaffAccessGate>
+    );
   } else if (hash.startsWith('#/kitchen')) {
     routeGroup = 'kitchen';
-    page = <Kitchen />;
+    page = (
+      <StaffAccessGate workspaceTitle="Kitchen Display (KDS)">
+        <Kitchen />
+      </StaffAccessGate>
+    );
   } else if (hash.startsWith('#/owner')) {
     routeGroup = 'owner';
-    page = <Owner />;
+    page = (
+      <StaffAccessGate workspaceTitle="Owner Reports">
+        <Owner />
+      </StaffAccessGate>
+    );
   } else {
     routeGroup = 'landing';
     page = <Landing />;
   }
 
+  // Play silky anime page-transition whoosh whenever route switches
+  const prevRouteRef = useRef<string>(routeGroup);
+  useEffect(() => {
+    if (prevRouteRef.current !== routeGroup) {
+      prevRouteRef.current = routeGroup;
+      playAnimeSfx('whoosh', { force: true });
+    }
+  }, [routeGroup]);
+
   return (
     <MotionConfig reducedMotion="user">
-      <AnimatePresence mode="wait">
-        <motion.div
-          key={routeGroup}
-          initial={{ opacity: 0, y: 6 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -4 }}
-          transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-        >
-          {page}
-        </motion.div>
-      </AnimatePresence>
+      <Suspense fallback={<RouteLoadingShell />}>
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.div
+            key={routeGroup}
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+          >
+            {page}
+          </motion.div>
+        </AnimatePresence>
+      </Suspense>
+      <OfflineIndicator />
       <SakugaCanvas />
       <SakugaToastHost />
     </MotionConfig>

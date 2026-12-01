@@ -1,34 +1,150 @@
-import { useMemo, useState } from 'react';
-import { motion } from 'framer-motion';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
   ArrowRight,
   BarChart3,
   Check,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
   Coffee,
   Copy,
   Download,
   Flame,
+  KeyRound,
   LayoutGrid,
+  Lock,
+  Pause,
+  Play,
   QrCode,
   ShieldCheck,
   Sparkles,
+  Unlock,
   UtensilsCrossed,
+  X,
 } from 'lucide-react';
-import { BRAND } from '../data';
-import { useStore } from '../store';
+import { BRAND, catsOf, fmt, isBestsellerDish, type MenuItem } from '../data';
+import {
+  hasStoredAdminSession,
+  lockStaffWorkspaceAccess,
+  playChime,
+  useStaffWorkspaceAccess,
+  useStore,
+  verifyStaffAccessCode,
+} from '../store';
 import { showSakugaToast } from '../sakuga';
 import { buildMasterQrUrl, computeLandingSummary } from '../landingSummary';
 import { FoodQr, renderFoodQrStandeePng } from '../components/FoodQr';
-import { CountUp, DeveloperContactButton, Logo, SPRING, ThemeAndSoundControls } from '../ui';
+import {
+  CountUp,
+  DeveloperContactButton,
+  Logo,
+  SPRING,
+  ThemeAndSoundControls,
+} from '../ui';
 
 const EASE_OUT = [0.16, 1, 0.3, 1] as const;
 
 const HERO_FEAST_IMG = '/src/assets/images/panda_momo_hero_feast_1795084063789.jpg';
 const WORKSPACE_GUEST_IMG = '/src/assets/images/panda_momo_menu_banner_1795084064699.jpg';
 
+const CAT_EMOJI_MAP: Record<string, string> = {
+  Chai: '🍵',
+  Snacks: '🥟',
+  'Maggi & Rolls': '🍜',
+  Cold: '🧋',
+  Meetha: '🍮',
+};
+
+function getCatEmoji(cat: string): string {
+  return CAT_EMOJI_MAP[cat] ?? '🍽️';
+}
+
 export default function Landing() {
   const state = useStore();
+  const hasStaffAccess = useStaffWorkspaceAccess();
+  const isAdminSession = hasStoredAdminSession();
   const summary = useMemo(() => computeLandingSummary(state), [state]);
+
+  const availDishes = useMemo(
+    () => state.menu.filter((item) => item.available),
+    [state.menu]
+  );
+
+  const menuCategories = useMemo(
+    () => ['all', ...catsOf(availDishes, true)],
+    [availDishes]
+  );
+
+  const [activeCat, setActiveCat] = useState<string>('all');
+  const filteredDishes = useMemo(() => {
+    const list =
+      activeCat === 'all'
+        ? availDishes
+        : availDishes.filter((item) => item.cat === activeCat);
+    return list.length > 0 ? list : availDishes;
+  }, [availDishes, activeCat]);
+
+  // Hero Auto-Swipe Dish Carousel State
+  const [heroSlideIdx, setHeroSlideIdx] = useState(0);
+  const [heroDir, setHeroDir] = useState<1 | -1>(1);
+  const [heroPaused, setHeroPaused] = useState(false);
+  const [failedDishImgs, setFailedDishImgs] = useState<Record<string, boolean>>({});
+
+  // Full-Menu Auto-Swipe Carousel State
+  const [deckIdx, setDeckIdx] = useState(0);
+  const [autoSwipePaused, setAutoSwipePaused] = useState(false);
+  const swiperTrackRef = useRef<HTMLDivElement | null>(null);
+
+  const safeHeroIdx = availDishes.length > 0 ? heroSlideIdx % availDishes.length : 0;
+  const activeHeroDish: MenuItem | undefined = availDishes[safeHeroIdx];
+
+  const safeDeckIdx = filteredDishes.length > 0 ? deckIdx % filteredDishes.length : 0;
+
+  // Auto-advance Hero Dish every 3.2s
+  useEffect(() => {
+    if (heroPaused || availDishes.length <= 1) return;
+    const timer = window.setInterval(() => {
+      setHeroDir(1);
+      setHeroSlideIdx((prev) => (prev + 1) % availDishes.length);
+    }, 3200);
+    return () => window.clearInterval(timer);
+  }, [heroPaused, availDishes.length]);
+
+  // Auto-swipe Full-Menu Dish Carousel every 2.6s & scroll active card into view horizontally
+  useEffect(() => {
+    if (autoSwipePaused || filteredDishes.length <= 1) return;
+    const timer = window.setInterval(() => {
+      setDeckIdx((prev) => (prev + 1) % filteredDishes.length);
+    }, 2600);
+    return () => window.clearInterval(timer);
+  }, [autoSwipePaused, filteredDishes.length]);
+
+  useEffect(() => {
+    const track = swiperTrackRef.current;
+    if (!track || filteredDishes.length === 0) return;
+    const cardEl = track.querySelector<HTMLElement>(
+      `[data-dish-slide-idx="${safeDeckIdx}"]`
+    );
+    if (!cardEl) return;
+    const targetLeft =
+      cardEl.offsetLeft - track.clientWidth / 2 + cardEl.clientWidth / 2;
+    track.scrollTo({
+      left: Math.max(0, targetLeft),
+      behavior: 'smooth',
+    });
+  }, [safeDeckIdx, filteredDishes.length]);
+
+  function stepHeroSlide(delta: 1 | -1) {
+    if (availDishes.length === 0) return;
+    setHeroDir(delta);
+    setHeroSlideIdx((prev) => (prev + delta + availDishes.length) % availDishes.length);
+  }
+
+  function stepDeckSlide(delta: 1 | -1) {
+    if (filteredDishes.length === 0) return;
+    setDeckIdx((prev) => (prev + delta + filteredDishes.length) % filteredDishes.length);
+  }
 
   const masterQrUrl = useMemo(() => {
     if (typeof window === 'undefined') return '#/m';
@@ -38,6 +154,32 @@ export default function Landing() {
   const [copiedLink, setCopiedLink] = useState(false);
   const [heroImgFailed, setHeroImgFailed] = useState(false);
   const [bannerImgFailed, setBannerImgFailed] = useState(false);
+  const [codeModalOpen, setCodeModalOpen] = useState(false);
+  const [staffCodeInput, setStaffCodeInput] = useState('');
+  const [staffCodeErr, setStaffCodeErr] = useState('');
+
+  function handleUnlockStaffCode(e: React.FormEvent) {
+    e.preventDefault();
+    const res = verifyStaffAccessCode(staffCodeInput, state);
+    if (res.ok) {
+      setStaffCodeErr('');
+      setStaffCodeInput('');
+      setCodeModalOpen(false);
+      playChime(true);
+      showSakugaToast(
+        'Floor Map, Kitchen aur Reports unlock ho gaye!',
+        'green',
+        'UNLOCKED!'
+      );
+    } else {
+      setStaffCodeErr(res.error);
+    }
+  }
+
+  function handleLockStaffCode() {
+    lockStaffWorkspaceAccess();
+    showSakugaToast('Staff options lock ho gaye.', 'gold', 'LOCKED');
+  }
 
   async function handleCopyMasterLink() {
     let copied = false;
@@ -129,9 +271,39 @@ export default function Landing() {
           <nav className="landing-nav-links" aria-label="Primary navigation">
             <a href="#/m">Guest Menu</a>
             <a href="#/admin">Admin CRM</a>
-            <a href="#/staff">Floor Map</a>
-            <a href="#/kitchen">Kitchen</a>
-            <a href="#/owner">Reports</a>
+            {hasStaffAccess ? (
+              <>
+                <a href="#/staff">Floor Map</a>
+                <a href="#/kitchen">Kitchen</a>
+                <a href="#/owner">Reports</a>
+                {!isAdminSession && (
+                  <button
+                    type="button"
+                    className="chip"
+                    onClick={handleLockStaffCode}
+                    title="Floor, Kitchen aur Reports options ko wapas chhupao"
+                    style={{ padding: '5px 10px', fontSize: 12 }}
+                  >
+                    <Lock size={12} strokeWidth={2.3} aria-hidden="true" />
+                    <span>Lock Staff</span>
+                  </button>
+                )}
+              </>
+            ) : (
+              <button
+                type="button"
+                className="chip"
+                onClick={() => {
+                  setStaffCodeErr('');
+                  setCodeModalOpen(true);
+                }}
+                aria-label="Enter Staff Unique Code"
+                style={{ padding: '5px 11px', fontSize: 12.5 }}
+              >
+                <KeyRound size={13} strokeWidth={2.3} aria-hidden="true" />
+                <span>Staff Code</span>
+              </button>
+            )}
           </nav>
 
           <div className="landing-topbar-right">
@@ -233,31 +405,347 @@ export default function Landing() {
           </div>
 
           <motion.div
-            className="landing-hero-media"
+            className="landing-hero-media landing-hero-swiper-card"
+            data-testid="landing-hero-dish-carousel"
             initial={{ opacity: 0, scale: 0.98, y: 12 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             transition={{ duration: 0.36, delay: 0.08, ease: EASE_OUT }}
+            onMouseEnter={() => setHeroPaused(true)}
+            onMouseLeave={() => setHeroPaused(false)}
           >
-            {!heroImgFailed ? (
-              <img
-                src={HERO_FEAST_IMG}
-                alt="Steaming handcrafted momos in bamboo steamer with red chili chutney and kulhad masala chai"
-                referrerPolicy="no-referrer"
-                onError={() => setHeroImgFailed(true)}
-              />
-            ) : (
-              <div className="landing-hero-fallback">
-                <Logo size={72} />
-                <span>{BRAND} · Steaming Fresh</span>
+            {/* Top floating status & controls bar */}
+            <div className="landing-hero-slide-topbar">
+              <div className="landing-hero-slide-badges">
+                <span className="landing-hero-live-pill">
+                  <span className="landing-hero-live-dot" aria-hidden="true" />
+                  <span>
+                    {activeHeroDish
+                      ? `${getCatEmoji(activeHeroDish.cat)} ${activeHeroDish.cat || 'Signature'}`
+                      : 'Steaming Fresh'}
+                  </span>
+                </span>
+                {activeHeroDish && isBestsellerDish(activeHeroDish) && (
+                  <span className="landing-hero-bestseller-pill">
+                    <Flame size={11} strokeWidth={2.5} aria-hidden="true" />
+                    <span>Bestseller</span>
+                  </span>
+                )}
               </div>
-            )}
-            <div className="landing-hero-scrim">
-              <span className="landing-hero-caption-title">Steamed Momos &amp; Kulhad Chai</span>
-              <span className="landing-hero-caption-sub">
-                Freshly pleated to order · Served piping hot at your table
-              </span>
+
+              <div className="landing-hero-nav-group">
+                <span className="landing-hero-counter tabular-nums">
+                  {availDishes.length > 0 ? `${safeHeroIdx + 1}/${availDishes.length}` : '1/1'}
+                </span>
+                <button
+                  type="button"
+                  className="landing-hero-arrow-btn"
+                  onClick={() => stepHeroSlide(-1)}
+                  aria-label="Previous dish"
+                >
+                  <ChevronLeft size={15} strokeWidth={2.5} />
+                </button>
+                <button
+                  type="button"
+                  className="landing-hero-arrow-btn"
+                  onClick={() => stepHeroSlide(1)}
+                  aria-label="Next dish"
+                >
+                  <ChevronRight size={15} strokeWidth={2.5} />
+                </button>
+              </div>
+            </div>
+
+            {/* Auto-Swiping Dish Visual Frame */}
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.div
+                key={activeHeroDish ? activeHeroDish.id : 'fallback-hero'}
+                className="landing-hero-slide-stage"
+                initial={{ opacity: 0, x: heroDir * 44, scale: 1.03 }}
+                animate={{ opacity: 1, x: 0, scale: 1 }}
+                exit={{ opacity: 0, x: heroDir * -44, scale: 0.98 }}
+                transition={{ duration: 0.38, ease: EASE_OUT }}
+                drag="x"
+                dragConstraints={{ left: 0, right: 0 }}
+                dragElastic={0.18}
+                onDragEnd={(_e, info) => {
+                  if (info.offset.x < -35) stepHeroSlide(1);
+                  else if (info.offset.x > 35) stepHeroSlide(-1);
+                }}
+              >
+                {activeHeroDish && activeHeroDish.img && !failedDishImgs[activeHeroDish.id] ? (
+                  <img
+                    src={activeHeroDish.img}
+                    alt={activeHeroDish.name}
+                    referrerPolicy="no-referrer"
+                    onError={() =>
+                      setFailedDishImgs((prev) => ({ ...prev, [activeHeroDish.id]: true }))
+                    }
+                  />
+                ) : !heroImgFailed ? (
+                  <img
+                    src={HERO_FEAST_IMG}
+                    alt="Steaming handcrafted momos in bamboo steamer with red chili chutney and kulhad masala chai"
+                    referrerPolicy="no-referrer"
+                    onError={() => setHeroImgFailed(true)}
+                  />
+                ) : (
+                  <div className="landing-hero-fallback">
+                    <Logo size={72} />
+                    <span>{BRAND} · Steaming Fresh</span>
+                  </div>
+                )}
+              </motion.div>
+            </AnimatePresence>
+
+            {/* Bottom Dish Info Scrim + Price & Quick Order CTA */}
+            <div className="landing-hero-scrim landing-hero-dish-scrim">
+              <div className="landing-hero-dish-meta-row">
+                <div className="landing-hero-dish-copy">
+                  <span className="landing-hero-caption-title">
+                    {activeHeroDish ? (
+                      <>
+                        {activeHeroDish.emoji} {activeHeroDish.name}
+                      </>
+                    ) : (
+                      'Steamed Momos & Kulhad Chai'
+                    )}
+                  </span>
+                  <span className="landing-hero-caption-sub">
+                    {activeHeroDish
+                      ? activeHeroDish.desc
+                      : 'Freshly pleated to order · Served piping hot at your table'}
+                  </span>
+                </div>
+
+                {activeHeroDish && (
+                  <div className="landing-hero-dish-right">
+                    <div className="landing-hero-price-pill tabular-nums">
+                      {fmt(activeHeroDish.price)}
+                    </div>
+                    <span className="landing-hero-prep-tag tabular-nums">
+                      <Clock size={11} strokeWidth={2.3} aria-hidden="true" /> ~{activeHeroDish.prep}m
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              {/* Progress Dots Bar */}
+              {availDishes.length > 1 && (
+                <div className="landing-hero-dots-row" role="tablist" aria-label="Featured dishes">
+                  <div className="landing-hero-dots">
+                    {availDishes.map((dish, idx) => (
+                      <button
+                        key={dish.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={idx === safeHeroIdx}
+                        aria-label={`Show ${dish.name}`}
+                        className={`landing-hero-dot ${idx === safeHeroIdx ? 'is-active' : ''}`}
+                        onClick={() => {
+                          setHeroDir(idx >= safeHeroIdx ? 1 : -1);
+                          setHeroSlideIdx(idx);
+                        }}
+                      />
+                    ))}
+                  </div>
+                  <a href="#/m" className="landing-hero-order-chip">
+                    <span>Order Now</span>
+                    <ArrowRight size={12} strokeWidth={2.5} aria-hidden="true" />
+                  </a>
+                </div>
+              )}
             </div>
           </motion.div>
+        </section>
+
+        {/* Automatic All-Dishes Swipe Showcase Section */}
+        <section
+          className="landing-section landing-dish-swiper-section"
+          aria-labelledby="auto-dish-swiper-heading"
+          data-testid="landing-auto-dish-swiper"
+          onMouseEnter={() => setAutoSwipePaused(true)}
+          onMouseLeave={() => setAutoSwipePaused(false)}
+        >
+          <div className="landing-section-head landing-swiper-head">
+            <div>
+              <span className="landing-swiper-kicker">
+                <Sparkles size={12} strokeWidth={2.4} aria-hidden="true" />
+                <span>AUTO-SWIPE LIVE MENU · {availDishes.length} FRESH DISHES</span>
+              </span>
+              <h2 id="auto-dish-swiper-heading">Garma-Garam Signature Dishes</h2>
+              <p className="landing-section-sub">
+                Saari dishes apne-aap swipe ho rahi hain — kisi bhi dish par tap karke direct Guest Menu me order lagayein.
+              </p>
+            </div>
+
+            <div className="landing-swiper-controls">
+              <button
+                type="button"
+                className="chip landing-swiper-pause-btn"
+                onClick={() => setAutoSwipePaused((p) => !p)}
+                aria-label={autoSwipePaused ? 'Resume auto swipe' : 'Pause auto swipe'}
+              >
+                {autoSwipePaused ? (
+                  <>
+                    <Play size={13} strokeWidth={2.4} aria-hidden="true" />
+                    <span>Auto-Swipe On</span>
+                  </>
+                ) : (
+                  <>
+                    <Pause size={13} strokeWidth={2.4} aria-hidden="true" />
+                    <span>Auto-Swiping</span>
+                  </>
+                )}
+              </button>
+              <button
+                type="button"
+                className="landing-swiper-arrow"
+                onClick={() => stepDeckSlide(-1)}
+                aria-label="Swipe dishes left"
+              >
+                <ChevronLeft size={17} strokeWidth={2.5} />
+              </button>
+              <button
+                type="button"
+                className="landing-swiper-arrow"
+                onClick={() => stepDeckSlide(1)}
+                aria-label="Swipe dishes right"
+              >
+                <ChevronRight size={17} strokeWidth={2.5} />
+              </button>
+            </div>
+          </div>
+
+          {/* Category Filter Chips */}
+          <div className="landing-swiper-cats" role="tablist" aria-label="Filter auto-swiping dishes">
+            {menuCategories.map((cat) => {
+              const isAll = cat === 'all';
+              const count = isAll
+                ? availDishes.length
+                : availDishes.filter((d) => d.cat === cat).length;
+              const label = isAll ? 'All Dishes' : cat;
+              const emoji = isAll ? '🍽️' : getCatEmoji(cat);
+              return (
+                <button
+                  key={cat}
+                  type="button"
+                  role="tab"
+                  aria-selected={activeCat === cat}
+                  className={`cat-pill landing-swiper-cat-pill ${activeCat === cat ? 'is-active' : ''}`}
+                  onClick={() => {
+                    setActiveCat(cat);
+                    setDeckIdx(0);
+                  }}
+                >
+                  <span>{emoji}</span>
+                  <span>{label}</span>
+                  <span className="landing-swiper-cat-count tabular-nums">{count}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Horizontal Auto-Swiping Snap Carousel Track */}
+          <div className="landing-dish-track-viewport">
+            <div
+              ref={swiperTrackRef}
+              className="landing-dish-track"
+              role="region"
+              aria-label="Auto-swiping menu dishes"
+            >
+              {filteredDishes.map((dish, idx) => {
+                const isActive = idx === safeDeckIdx;
+                const bestseller = isBestsellerDish(dish);
+                const imgBroken = Boolean(failedDishImgs[dish.id]);
+                return (
+                  <motion.a
+                    key={dish.id}
+                    href="#/m"
+                    data-dish-slide-idx={idx}
+                    data-testid={`landing-dish-card-${dish.id}`}
+                    className={`landing-dish-slide-card ${isActive ? 'is-spotlight' : ''}`}
+                    onMouseEnter={() => setDeckIdx(idx)}
+                    whileHover={{ y: -6 }}
+                    whileTap={{ scale: 0.98 }}
+                    transition={SPRING}
+                  >
+                    <div className="landing-dish-slide-media">
+                      {dish.img && !imgBroken ? (
+                        <img
+                          src={dish.img}
+                          alt={dish.name}
+                          loading="lazy"
+                          referrerPolicy="no-referrer"
+                          onError={() =>
+                            setFailedDishImgs((prev) => ({ ...prev, [dish.id]: true }))
+                          }
+                        />
+                      ) : (
+                        <div className="landing-dish-slide-emoji-fallback" aria-hidden="true">
+                          <span>{dish.emoji}</span>
+                        </div>
+                      )}
+
+                      <div className="landing-dish-slide-top-tags">
+                        <span className="landing-dish-cat-tag">
+                          {getCatEmoji(dish.cat)} {dish.cat}
+                        </span>
+                        {bestseller && (
+                          <span className="landing-dish-hot-tag">
+                            <Flame size={11} strokeWidth={2.5} aria-hidden="true" />
+                            <span>Bestseller</span>
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="landing-dish-price-float tabular-nums">
+                        {fmt(dish.price)}
+                      </div>
+                    </div>
+
+                    <div className="landing-dish-slide-body">
+                      <div className="landing-dish-slide-title-row">
+                        <h3 className="landing-dish-slide-title">
+                          <span>{dish.emoji}</span> {dish.name}
+                        </h3>
+                      </div>
+                      <p className="landing-dish-slide-desc">{dish.desc}</p>
+
+                      <div className="landing-dish-slide-foot">
+                        <span className="landing-dish-prep-meta tabular-nums">
+                          <Clock size={12} strokeWidth={2.3} aria-hidden="true" /> ~{dish.prep} min
+                          {dish.spice ? ` · ${'🌶️'.repeat(dish.spice)}` : ''}
+                        </span>
+                        <span className="landing-dish-order-cta">
+                          <span>Order</span>
+                          <ArrowRight size={13} strokeWidth={2.5} aria-hidden="true" />
+                        </span>
+                      </div>
+                    </div>
+                  </motion.a>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Continuous Infinite Auto-Gliding Dish Marquee Ribbon */}
+          {availDishes.length > 0 && (
+            <div className="landing-dish-marquee-wrap" aria-label="Continuous dish ticker">
+              <div className={`landing-dish-marquee-track ${autoSwipePaused ? 'is-paused' : ''}`}>
+                {[...availDishes, ...availDishes].map((dish, i) => (
+                  <a
+                    key={`${dish.id}-ticker-${i}`}
+                    href="#/m"
+                    className="landing-dish-ticker-pill"
+                  >
+                    <span className="landing-dish-ticker-emoji">{dish.emoji}</span>
+                    <span className="landing-dish-ticker-name">{dish.name}</span>
+                    <span className="landing-dish-ticker-price tabular-nums">{fmt(dish.price)}</span>
+                  </a>
+                ))}
+              </div>
+            </div>
+          )}
         </section>
 
         {/* Single Master QR Standee Showcase */}
@@ -518,39 +1006,122 @@ export default function Landing() {
               </div>
             </motion.a>
 
-            {/* Row 2: 3 Operational Consoles */}
-            {secondaryWorkspaces.map((ws, idx) => {
-              const WsIcon =
-                ws.href === '#/staff'
-                  ? LayoutGrid
-                  : ws.href === '#/kitchen'
-                  ? Flame
-                  : BarChart3;
-              return (
-                <motion.a
-                  key={ws.href}
-                  href={ws.href}
-                  className="bento-card bento-ops"
-                  initial={{ opacity: 0, y: 12 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.24, delay: 0.24 + idx * 0.04, ease: EASE_OUT }}
-                  whileHover={{ y: -3 }}
-                  whileTap={{ scale: 0.99 }}
-                >
-                  <span className="landing-card-tag">
-                    <WsIcon size={12} strokeWidth={2.4} aria-hidden="true" /> {ws.kicker}
-                  </span>
-                  <span className="landing-card-title">{ws.title}</span>
-                  <span className="landing-card-sub">{ws.sub}</span>
-                  <span className="bento-ops-foot">
-                    <span className="bento-meta tabular-nums">{ws.meta}</span>
-                    <span className="landing-card-arrow" aria-hidden="true">
-                      Open <ArrowRight size={13} strokeWidth={2.3} />
+            {/* Row 2: 3 Operational Consoles — ONLY visible when unlocked via Admin Unique Code */}
+            {hasStaffAccess ? (
+              secondaryWorkspaces.map((ws, idx) => {
+                const WsIcon =
+                  ws.href === '#/staff'
+                    ? LayoutGrid
+                    : ws.href === '#/kitchen'
+                    ? Flame
+                    : BarChart3;
+                return (
+                  <motion.a
+                    key={ws.href}
+                    href={ws.href}
+                    className="bento-card bento-ops"
+                    initial={{ opacity: 0, y: 12 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.24, delay: 0.1 + idx * 0.04, ease: EASE_OUT }}
+                    whileHover={{ y: -3 }}
+                    whileTap={{ scale: 0.99 }}
+                  >
+                    <span className="landing-card-tag">
+                      <WsIcon size={12} strokeWidth={2.4} aria-hidden="true" /> {ws.kicker}
                     </span>
-                  </span>
-                </motion.a>
-              );
-            })}
+                    <span className="landing-card-title">{ws.title}</span>
+                    <span className="landing-card-sub">{ws.sub}</span>
+                    <span className="bento-ops-foot">
+                      <span className="bento-meta tabular-nums">{ws.meta}</span>
+                      <span className="landing-card-arrow" aria-hidden="true">
+                        Open <ArrowRight size={13} strokeWidth={2.3} />
+                      </span>
+                    </span>
+                  </motion.a>
+                );
+              })
+            ) : (
+              <motion.div
+                className="bento-card"
+                style={{
+                  gridColumn: '1 / -1',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 16,
+                  flexWrap: 'wrap',
+                  padding: '18px 22px',
+                }}
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.24, delay: 0.22, ease: EASE_OUT }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                  <div
+                    style={{
+                      width: 40,
+                      height: 40,
+                      borderRadius: 12,
+                      background: 'rgba(217, 78, 40, 0.12)',
+                      color: 'var(--flame, #D94E28)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      flexShrink: 0,
+                    }}
+                  >
+                    <KeyRound size={18} strokeWidth={2.3} aria-hidden="true" />
+                  </div>
+                  <div>
+                    <div style={{ fontWeight: 800, fontSize: 15 }}>
+                      Staff Operations Locked (Unique Code Protected)
+                    </div>
+                    <div style={{ fontSize: 13, opacity: 0.78 }}>
+                      Staff options dekhne ke liye Admin ka set kiya gaya Unique Code daalo.
+                    </div>
+                  </div>
+                </div>
+
+                <form
+                  onSubmit={handleUnlockStaffCode}
+                  style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}
+                >
+                  <label htmlFor="landing-inline-staff-code" className="sr-only">
+                    Staff Unique Access Code
+                  </label>
+                  <input
+                    id="landing-inline-staff-code"
+                    type="password"
+                    className="input"
+                    value={staffCodeInput}
+                    onChange={(e) => {
+                      setStaffCodeInput(e.target.value);
+                      if (staffCodeErr) setStaffCodeErr('');
+                    }}
+                    placeholder="Enter Unique Code"
+                    style={{ width: 170, padding: '8px 12px', fontSize: 13.5 }}
+                    autoComplete="off"
+                  />
+                  <button type="submit" className="btn btn-sm">
+                    <Unlock size={14} strokeWidth={2.3} aria-hidden="true" />
+                    <span>Unlock Staff</span>
+                  </button>
+                  {staffCodeErr && (
+                    <span
+                      role="alert"
+                      style={{
+                        color: '#DC2626',
+                        fontSize: 12.5,
+                        fontWeight: 700,
+                        width: '100%',
+                      }}
+                    >
+                      {staffCodeErr}
+                    </span>
+                  )}
+                </form>
+              </motion.div>
+            )}
           </div>
         </section>
 
@@ -566,6 +1137,98 @@ export default function Landing() {
           </div>
         </footer>
       </main>
+
+      {/* Staff Unique Code Modal (triggered from Top Navbar "Staff Code" button) */}
+      <AnimatePresence>
+        {codeModalOpen && !hasStaffAccess && (
+          <motion.div
+            className="modal-backdrop"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setCodeModalOpen(false)}
+          >
+            <motion.div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="staff-code-modal-title"
+              className="modal-sheet"
+              style={{ maxWidth: 400 }}
+              initial={{ opacity: 0, scale: 0.95, y: 12 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 10 }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  marginBottom: 10,
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <KeyRound size={18} strokeWidth={2.3} aria-hidden="true" />
+                  <h3 id="staff-code-modal-title" style={{ margin: 0, fontSize: 18 }}>
+                    Staff Unique Code
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  className="chip"
+                  onClick={() => setCodeModalOpen(false)}
+                  aria-label="Close Staff Code dialog"
+                  style={{ padding: '4px 8px' }}
+                >
+                  <X size={15} strokeWidth={2.3} aria-hidden="true" />
+                </button>
+              </div>
+
+              <p style={{ fontSize: 13.5, opacity: 0.8, marginBottom: 14 }}>
+                Admin CRM me jo Unique Code set kiya gaya hai, woh daal kar staff options unlock
+                karo.
+              </p>
+
+              <form onSubmit={handleUnlockStaffCode} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                <div>
+                  <label htmlFor="modal-staff-code-input" className="label">
+                    Unique Access Code
+                  </label>
+                  <input
+                    id="modal-staff-code-input"
+                    type="password"
+                    className="input"
+                    value={staffCodeInput}
+                    onChange={(e) => {
+                      setStaffCodeInput(e.target.value);
+                      if (staffCodeErr) setStaffCodeErr('');
+                    }}
+                    placeholder="Enter unique code"
+                    autoFocus
+                    autoComplete="off"
+                  />
+                </div>
+                {staffCodeErr && (
+                  <div
+                    role="alert"
+                    style={{
+                      color: '#DC2626',
+                      fontSize: 13,
+                      fontWeight: 700,
+                    }}
+                  >
+                    {staffCodeErr}
+                  </div>
+                )}
+                <button type="submit" className="btn big">
+                  <Unlock size={16} strokeWidth={2.3} aria-hidden="true" />
+                  <span>Unlock Staff Options</span>
+                </button>
+              </form>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

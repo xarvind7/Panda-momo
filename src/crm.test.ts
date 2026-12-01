@@ -130,3 +130,48 @@ test('customersToCsv escapes commas and quotes and includes all columns', () => 
   assert.ok(lines[1].includes('"Likes ""extra"" ginger, less sugar"'));
   assert.equal(formatRelativeVisit(now - 5 * 60000, now), '5m pehle');
 });
+
+test('advanced CRM computes upcoming birthdays, template tokens, category revenue, and table leaderboard', async () => {
+  const {
+    computeCategoryRevenue,
+    computeChannelSplit,
+    computeDaysUntilBirthday,
+    computeTablePerformance,
+    computeTierRevenueBreakdown,
+    renderWhatsAppTemplate,
+  } = await import('./crm');
+
+  const now = new Date(2026, 4, 10, 12, 0, 0).getTime(); // May 10, 2026
+  assert.equal(computeDaysUntilBirthday('1995-05-10', now), 0);
+  assert.equal(computeDaysUntilBirthday('1995-05-15', now), 5);
+
+  const seed = makeSeed(true, now);
+  const insights = buildCustomerInsights(seed.customers, seed.orders, seed.menu, now);
+  const aarav = insights.find((i) => i.customer.phone === '9876543210');
+  assert.ok(aarav);
+  assert.equal(aarav.vipProgressPct, 100);
+  assert.ok(aarav.topDishes.length > 0);
+
+  const rendered = renderWhatsAppTemplate(
+    'Hi {name}, you have {points} pts for {dish} with {offer}!',
+    aarav,
+    DEFAULT_PROMOS[0]
+  );
+  assert.ok(rendered.includes('Aarav'));
+  assert.ok(rendered.includes('240'));
+  assert.ok(rendered.includes('Instagram Follow Offer'));
+
+  const catRev = computeCategoryRevenue(seed.orders, seed.menu);
+  assert.ok(catRev.length > 0);
+  assert.ok(catRev[0].revenue >= catRev[catRev.length - 1].revenue);
+
+  const split = computeChannelSplit(seed.orders, seed.menu);
+  assert.ok(split.dineOrders + split.whatsappOrders === seed.orders.length);
+
+  const tablePerf = computeTablePerformance(seed.tables, seed.orders, seed.menu, seed);
+  assert.equal(tablePerf.length, seed.tables.length);
+
+  const tierRev = computeTierRevenueBreakdown(insights);
+  assert.equal(tierRev.length, 4);
+});
+

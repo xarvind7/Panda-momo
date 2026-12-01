@@ -2,8 +2,9 @@ import 'dotenv/config';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
-import express, { type Request, type Response } from 'express';
+import express, { type NextFunction, type Request, type Response } from 'express';
 import { createClient, type RealtimeChannel } from '@supabase/supabase-js';
 import {
   createPasswordDigest,
@@ -384,8 +385,105 @@ function readBearerToken(req: Request): string | undefined {
   return typeof alt === 'string' ? alt.trim() : undefined;
 }
 
+const COMPRESSIBLE_CONTENT_RE =
+  /^(?:text\/|application\/(?:javascript|json|xml|xhtml\+xml)|image\/svg\+xml)/i;
+
+function createCompressionMiddleware() {
+  return (req: Request, res: Response, next: NextFunction) => {
+    if (req.path === '/api/stream' || req.method === 'HEAD') {
+      next();
+      return;
+    }
+
+    const accept = String(req.headers['accept-encoding'] || '');
+    const encoding: 'br' | 'gzip' | null = accept.includes('br')
+      ? 'br'
+      : accept.includes('gzip')
+        ? 'gzip'
+        : null;
+
+    if (!encoding) {
+      next();
+      return;
+    }
+
+    const origEnd = res.end.bind(res);
+    const origWrite = res.write.bind(res);
+    const chunks: Buffer[] = [];
+    let bypassed = false;
+
+    const shouldCompress = (): boolean => {
+      if (res.getHeader('Content-Encoding')) return false;
+      const ct = String(res.getHeader('Content-Type') || '');
+      if (ct.includes('text/event-stream')) return false;
+      return COMPRESSIBLE_CONTENT_RE.test(ct);
+    };
+
+    res.write = ((chunk: unknown, encodingArg?: BufferEncoding | (() => void), cb?: () => void) => {
+      if (bypassed || res.headersSent) {
+        return origWrite(chunk as never, encodingArg as never, cb as never);
+      }
+      if (!shouldCompress()) {
+        bypassed = true;
+        for (const c of chunks) origWrite(c);
+        chunks.length = 0;
+        return origWrite(chunk as never, encodingArg as never, cb as never);
+      }
+      if (chunk != null) {
+        chunks.push(
+          Buffer.isBuffer(chunk)
+            ? chunk
+            : Buffer.from(
+                String(chunk),
+                typeof encodingArg === 'string' ? encodingArg : 'utf8'
+              )
+        );
+      }
+      if (typeof encodingArg === 'function') encodingArg();
+      else if (typeof cb === 'function') cb();
+      return true;
+    }) as typeof res.write;
+
+    res.end = ((chunk?: unknown, encodingArg?: BufferEncoding | (() => void), cb?: () => void) => {
+      if (bypassed || res.headersSent) {
+        return origEnd(chunk as never, encodingArg as never, cb as never);
+      }
+      if (chunk != null && typeof chunk !== 'function') {
+        chunks.push(
+          Buffer.isBuffer(chunk)
+            ? chunk
+            : Buffer.from(
+                String(chunk),
+                typeof encodingArg === 'string' ? encodingArg : 'utf8'
+              )
+        );
+      }
+      const raw = Buffer.concat(chunks);
+      if (raw.length < 1024 || !shouldCompress()) {
+        return origEnd(raw, typeof encodingArg === 'function' ? encodingArg : cb);
+      }
+
+      const compressed =
+        encoding === 'br'
+          ? zlib.brotliCompressSync(raw, {
+              params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 4 },
+            })
+          : zlib.gzipSync(raw, { level: 6 });
+
+      res.setHeader('Content-Encoding', encoding);
+      res.setHeader('Vary', 'Accept-Encoding');
+      res.setHeader('Content-Length', String(compressed.length));
+      return origEnd(compressed, typeof encodingArg === 'function' ? encodingArg : cb);
+    }) as typeof res.end;
+
+    next();
+  };
+}
+
 async function startServer() {
   const app = express();
+  app.disable('x-powered-by');
+  app.use(createCompressionMiddleware());
   app.use(express.json({ limit: '6mb' }));
 
   // KeepAlive ping for SSE clients every 25s
@@ -593,14 +691,83 @@ async function startServer() {
     (process.env.npm_lifecycle_event === 'start' && fs.existsSync(distIndex));
 
   if (isProd && fs.existsSync(distIndex)) {
-    app.use(express.static(distDir));
+    app.use(
+      express.static(distDir, {
+        etag: true,
+        lastModified: true,
+        setHeaders(res, filePath) {
+          if (filePath.endsWith('.html')) {
+            res.setHeader('Cache-Control', 'no-cache');
+          } else if (
+            filePath.includes(`${path.sep}assets${path.sep}`) ||
+            /\.(?:jpg|jpeg|png|webp|woff2|svg|ico)$/i.test(filePath)
+          ) {
+            res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+          }
+        },
+      })
+    );
     app.get('*', (_req, res) => {
+      res.setHeader('Cache-Control', 'no-cache');
       res.sendFile(distIndex);
     });
   } else {
+    app.use('/src/assets/images', (_req, res, next) => {
+      res.setHeader('Cache-Control', 'public, max-age=604800');
+      next();
+    });
+    app.get('/@vite/client', (_req, res) => {
+      res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-store');
+      res.send(`const sheetsMap = new Map();
+export function updateStyle(id, content) {
+  let style = sheetsMap.get(id);
+  if (!style) {
+    style = document.createElement('style');
+    style.setAttribute('type', 'text/css');
+    style.setAttribute('data-vite-dev-id', id);
+    style.textContent = content;
+    document.head.appendChild(style);
+    sheetsMap.set(id, style);
+  } else {
+    style.textContent = content;
+  }
+}
+export function removeStyle(id) {
+  const style = sheetsMap.get(id);
+  if (style) {
+    document.head.removeChild(style);
+    sheetsMap.delete(id);
+  }
+}
+export function injectQuery(url, queryToInject) {
+  if (url[0] !== '.' && url[0] !== '/') return url;
+  const pathname = url.replace(/[?#].*$/, '');
+  const { search, hash } = new URL(url, 'http://example.com');
+  return \`\${pathname}?\${queryToInject}\${search ? '&' + search.slice(1) : ''}\${hash || ''}\`;
+}
+export function createHotContext() {
+  return {
+    get data() { return {}; },
+    accept() {},
+    acceptExports() {},
+    dispose() {},
+    prune() {},
+    invalidate() {},
+    on() {},
+    off() {},
+    send() {},
+  };
+}
+export class ErrorOverlay extends HTMLElement {}
+if (typeof customElements !== 'undefined' && !customElements.get('vite-error-overlay')) {
+  customElements.define('vite-error-overlay', ErrorOverlay);
+}
+`);
+    });
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: { middlewareMode: true, hmr: false, watch: null },
       appType: 'spa',
     });
     app.use(vite.middlewares);

@@ -2,16 +2,23 @@ import {
   BRAND,
   byId,
   formatPromoBadge,
+  linePrice,
+  orderEst,
   orderTotal,
+  tableStatus,
   type CustomerRecord,
   type MenuItem,
   type Order,
   type PromoOffer,
+  type State,
+  type TableConfig,
+  type TableStatus,
 } from './data';
 
 export type CustomerTier = 'vip' | 'regular' | 'new' | 'dormant';
 export type CustomerSegmentFilter = 'all' | CustomerTier;
 export type CustomerSortKey = 'recent' | 'spend' | 'visits' | 'points' | 'name';
+export type ChurnRisk = 'low' | 'medium' | 'high';
 
 export const PRESET_CRM_TAGS: string[] = [
   'VIP',
@@ -21,6 +28,8 @@ export const PRESET_CRM_TAGS: string[] = [
   'Family',
   'Corporate',
   'Birthday Month',
+  'Jain / Veg Only',
+  'Night Owl',
 ];
 
 export interface CustomerInsight {
@@ -32,8 +41,13 @@ export interface CustomerInsight {
   totalSpent: number;
   avgOrderValue: number;
   favoriteDish: string | null;
+  topDishes: Array<{ name: string; qty: number }>;
   loyaltyPoints: number;
   daysSinceVisit: number;
+  churnRisk: ChurnRisk;
+  vipProgressPct: number;
+  vipNextStep: string;
+  daysUntilBirthday: number | null;
   tags: string[];
   notes: string;
   birthday: string;
@@ -49,9 +63,13 @@ export interface CrmSummary {
   totalTrackedRevenue: number;
   avgCustomerLtv: number;
   totalLoyaltyPoints: number;
+  upcomingBirthdayCount: number;
+  highRiskCount: number;
 }
 
 const DAY_MS = 24 * 3600 * 1000;
+const VIP_VISITS_TARGET = 5;
+const VIP_SPEND_TARGET = 1000;
 
 export function classifyCustomerTier(
   customer: CustomerRecord,
@@ -65,7 +83,7 @@ export function classifyCustomerTier(
   if (daysSince >= 14 && customer.visits >= 2) {
     return 'dormant';
   }
-  if (hasVipTag || customer.visits >= 5 || totalSpent >= 1000) {
+  if (hasVipTag || customer.visits >= VIP_VISITS_TARGET || totalSpent >= VIP_SPEND_TARGET) {
     return 'vip';
   }
   if (customer.visits >= 2 || totalSpent >= 300) {
@@ -85,6 +103,30 @@ export function tierDisplayLabel(tier: CustomerTier): string {
     case 'new':
       return 'New';
   }
+}
+
+export function computeDaysUntilBirthday(birthday: string, now: number): number | null {
+  if (!birthday || !/^\d{4}-\d{2}-\d{2}$/.test(birthday.trim())) return null;
+  const [, mmStr, ddStr] = birthday.trim().split('-');
+  const month = Number(mmStr) - 1;
+  const day = Number(ddStr);
+  if (!Number.isFinite(month) || !Number.isFinite(day) || month < 0 || month > 11 || day < 1 || day > 31) {
+    return null;
+  }
+  const today = new Date(now);
+  const startOfToday = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
+  let candidate = new Date(today.getFullYear(), month, day).getTime();
+  if (candidate < startOfToday) {
+    candidate = new Date(today.getFullYear() + 1, month, day).getTime();
+  }
+  return Math.round((candidate - startOfToday) / DAY_MS);
+}
+
+export function computeChurnRisk(daysSinceVisit: number, visits: number): ChurnRisk {
+  if (daysSinceVisit >= 14 && visits >= 2) return 'high';
+  if (daysSinceVisit >= 21) return 'high';
+  if (daysSinceVisit >= 7) return 'medium';
+  return 'low';
 }
 
 export function buildCustomerInsights(
@@ -116,14 +158,12 @@ export function buildCustomerInsights(
       }
     }
 
-    let favoriteDish: string | null = null;
-    let maxQty = 0;
-    for (const [itemId, qty] of dishCounts.entries()) {
-      if (qty > maxQty) {
-        maxQty = qty;
-        favoriteDish = byId(itemId, menu).name;
-      }
-    }
+    const topDishes = Array.from(dishCounts.entries())
+      .map(([itemId, qty]) => ({ name: byId(itemId, menu).name, qty }))
+      .sort((a, b) => b.qty - a.qty)
+      .slice(0, 3);
+
+    const favoriteDish = topDishes[0]?.name ?? null;
 
     const orderCount = custOrders.length;
     const avgOrderValue = orderCount > 0 ? Math.round(totalSpent / orderCount) : 0;
@@ -135,6 +175,25 @@ export function buildCustomerInsights(
 
     const daysSinceVisit = Math.max(0, Math.floor((now - customer.lastVisitAt) / DAY_MS));
     const tier = classifyCustomerTier(customer, totalSpent, now);
+    const churnRisk = computeChurnRisk(daysSinceVisit, customer.visits);
+    const birthday = customer.birthday || '';
+    const daysUntilBirthday = computeDaysUntilBirthday(birthday, now);
+
+    const visitRatio = Math.min(1, customer.visits / VIP_VISITS_TARGET);
+    const spendRatio = Math.min(1, totalSpent / VIP_SPEND_TARGET);
+    const vipProgressPct =
+      tier === 'vip' ? 100 : Math.min(99, Math.round(Math.max(visitRatio, spendRatio) * 100));
+
+    let vipNextStep = 'VIP Tier Active';
+    if (tier !== 'vip') {
+      const visitsLeft = Math.max(0, VIP_VISITS_TARGET - customer.visits);
+      const spendLeft = Math.max(0, Math.ceil(VIP_SPEND_TARGET - totalSpent));
+      if (visitsLeft > 0 && spendLeft > 0) {
+        vipNextStep = `${visitsLeft} visits ya ₹${spendLeft} aur for VIP`;
+      } else {
+        vipNextStep = 'VIP eligible on next visit';
+      }
+    }
 
     return {
       customer,
@@ -145,13 +204,27 @@ export function buildCustomerInsights(
       totalSpent,
       avgOrderValue,
       favoriteDish,
+      topDishes,
       loyaltyPoints,
       daysSinceVisit,
+      churnRisk,
+      vipProgressPct,
+      vipNextStep,
+      daysUntilBirthday,
       tags: Array.isArray(customer.tags) ? customer.tags : [],
       notes: customer.notes || '',
-      birthday: customer.birthday || '',
+      birthday,
     };
   });
+}
+
+export function getUpcomingBirthdays(
+  insights: CustomerInsight[],
+  withinDays = 30
+): CustomerInsight[] {
+  return insights
+    .filter((i) => i.daysUntilBirthday !== null && i.daysUntilBirthday <= withinDays)
+    .sort((a, b) => (a.daysUntilBirthday ?? 999) - (b.daysUntilBirthday ?? 999));
 }
 
 export function filterAndSortCustomers(
@@ -199,6 +272,8 @@ export function computeCrmSummary(insights: CustomerInsight[]): CrmSummary {
   let repeatCount = 0;
   let totalTrackedRevenue = 0;
   let totalLoyaltyPoints = 0;
+  let upcomingBirthdayCount = 0;
+  let highRiskCount = 0;
 
   for (const item of insights) {
     if (item.tier === 'vip') vipCount += 1;
@@ -207,6 +282,10 @@ export function computeCrmSummary(insights: CustomerInsight[]): CrmSummary {
     else newCount += 1;
 
     if (item.customer.visits >= 2) repeatCount += 1;
+    if (item.daysUntilBirthday !== null && item.daysUntilBirthday <= 30) {
+      upcomingBirthdayCount += 1;
+    }
+    if (item.churnRisk === 'high') highRiskCount += 1;
     totalTrackedRevenue += item.totalSpent;
     totalLoyaltyPoints += item.loyaltyPoints;
   }
@@ -221,10 +300,62 @@ export function computeCrmSummary(insights: CustomerInsight[]): CrmSummary {
     totalTrackedRevenue,
     avgCustomerLtv: totalCustomers > 0 ? Math.round(totalTrackedRevenue / totalCustomers) : 0,
     totalLoyaltyPoints,
+    upcomingBirthdayCount,
+    highRiskCount,
   };
 }
 
-export type OutreachTemplateKind = 'promo' | 'thanks' | 'winback';
+export type OutreachTemplateKind = 'promo' | 'thanks' | 'winback' | 'birthday' | 'vip_invite';
+
+export const CAMPAIGN_TEMPLATES: Record<
+  OutreachTemplateKind,
+  { label: string; body: string }
+> = {
+  promo: {
+    label: 'Active Promo Offer',
+    body: 'Namaste {name}! {brand} ki taraf se aapke liye special offer: {offer}. Agli visit par bill par turant discount pao!',
+  },
+  winback: {
+    label: 'Comeback Win-Back',
+    body: 'Namaste {name}! {brand} mein aapko kaafi time se miss kar rahe hain. Aapka favourite {dish} aur {points} loyalty points aapka intezaar kar rahe hain — is hafte aaiye aur special discount paaiye!',
+  },
+  vip_invite: {
+    label: 'VIP Loyalty Reward',
+    body: 'Hello {name} ji! Aap {brand} ke valued VIP guest hain aur aapke paas {points} loyalty points hain. Is weekend aaiye aur priority table + complimentary chai enjoy kijiye!',
+  },
+  birthday: {
+    label: 'Birthday Treat',
+    body: 'Happy Birthday {name} ji! {brand} ki poori team ki taraf se dher saari shubhkamnayein. Apne birthday celebration par aaiye aur hamari taraf se special birthday treat + discount paaiye!',
+  },
+  thanks: {
+    label: 'Thank You Note',
+    body: 'Thank you {name} ji {brand} visit karne ke liye! Umeed hai aapko {dish} aur hamari service pasand aayi hogi. Phir milte hain jaldi!',
+  },
+};
+
+export function renderWhatsAppTemplate(
+  template: string,
+  insight: Pick<CustomerInsight, 'customer' | 'loyaltyPoints' | 'favoriteDish'>,
+  activePromo?: PromoOffer | null
+): string {
+  const firstName = insight.customer.name.trim().split(/\s+/)[0] || 'Guest';
+  const offerText = activePromo
+    ? `"${activePromo.title}" (${formatPromoBadge(activePromo)})`
+    : 'special dining discount';
+  const dishText = insight.favoriteDish || 'garam momos & kadak chai';
+
+  return template
+    .replace(/\{name\}/gi, firstName)
+    .replace(/\{brand\}/gi, BRAND)
+    .replace(/\{points\}/gi, String(insight.loyaltyPoints))
+    .replace(/\{dish\}/gi, dishText)
+    .replace(/\{offer\}/gi, offerText);
+}
+
+export function buildCustomWhatsAppUrl(phone: string, message: string): string {
+  const cleanPhone = phone.replace(/\D/g, '').slice(-10);
+  return `https://wa.me/91${cleanPhone}?text=${encodeURIComponent(message)}`;
+}
 
 export function buildWhatsAppMessageUrl(
   customer: Pick<CustomerRecord, 'name' | 'phone'>,
@@ -243,11 +374,198 @@ export function buildWhatsAppMessageUrl(
     }
   } else if (kind === 'winback') {
     text = `Namaste ${firstName}! ${BRAND} mein aapko kaafi time se miss kar rahe hain. Is hafte aaiye aur garam momos & kadak chai par special welcome discount paaiye!`;
+  } else if (kind === 'birthday') {
+    text = `Happy Birthday ${firstName} ji! ${BRAND} ki taraf se dher saari shubhkamnayein. Aaj ya is hafte visit kijiye aur special birthday treat paaiye!`;
+  } else if (kind === 'vip_invite') {
+    text = `Namaste ${firstName} ji! Aap ${BRAND} ke VIP guest hain — is weekend aaiye aur priority service + special VIP offer enjoy kijiye!`;
   } else {
     text = `Thank you ${firstName} ji ${BRAND} visit karne ke liye! Umeed hai aapko khana pasand aaya hoga. Phir milte hain jaldi!`;
   }
 
   return `https://wa.me/91${customer.phone}?text=${encodeURIComponent(text)}`;
+}
+
+// ==================== ADVANCED ANALYTICS INTELLIGENCE ====================
+
+export interface CategoryRevenueRow {
+  category: string;
+  unitsSold: number;
+  revenue: number;
+  sharePct: number;
+}
+
+export function computeCategoryRevenue(orders: Order[], menu: MenuItem[]): CategoryRevenueRow[] {
+  const byCat = new Map<string, { unitsSold: number; revenue: number }>();
+  let totalRev = 0;
+
+  for (const o of orders) {
+    for (const line of o.lines) {
+      const item = byId(line.itemId, menu);
+      const rev = linePrice(line, menu);
+      const entry = byCat.get(item.cat) || { unitsSold: 0, revenue: 0 };
+      entry.unitsSold += line.qty;
+      entry.revenue += rev;
+      byCat.set(item.cat, entry);
+      totalRev += rev;
+    }
+  }
+
+  return Array.from(byCat.entries())
+    .map(([category, data]) => ({
+      category,
+      unitsSold: data.unitsSold,
+      revenue: data.revenue,
+      sharePct: totalRev > 0 ? Math.round((data.revenue / totalRev) * 100) : 0,
+    }))
+    .sort((a, b) => b.revenue - a.revenue);
+}
+
+export interface ChannelSplitSummary {
+  dineOrders: number;
+  dineRevenue: number;
+  whatsappOrders: number;
+  whatsappRevenue: number;
+  dineSharePct: number;
+}
+
+export function computeChannelSplit(orders: Order[], menu: MenuItem[]): ChannelSplitSummary {
+  let dineOrders = 0;
+  let dineRevenue = 0;
+  let whatsappOrders = 0;
+  let whatsappRevenue = 0;
+
+  for (const o of orders) {
+    const rev = orderTotal(o, menu);
+    if (o.channel === 'whatsapp') {
+      whatsappOrders += 1;
+      whatsappRevenue += rev;
+    } else {
+      dineOrders += 1;
+      dineRevenue += rev;
+    }
+  }
+
+  const totalRev = dineRevenue + whatsappRevenue;
+  return {
+    dineOrders,
+    dineRevenue,
+    whatsappOrders,
+    whatsappRevenue,
+    dineSharePct: totalRev > 0 ? Math.round((dineRevenue / totalRev) * 100) : 100,
+  };
+}
+
+export interface TablePerformanceRow {
+  tableNum: number;
+  waiter: string;
+  orderCount: number;
+  revenue: number;
+  avgTicket: number;
+  liveStatus: TableStatus;
+}
+
+export function computeTablePerformance(
+  tables: TableConfig[],
+  orders: Order[],
+  menu: MenuItem[],
+  state: State
+): TablePerformanceRow[] {
+  const stats = new Map<number, { orderCount: number; revenue: number }>();
+
+  for (const o of orders) {
+    if (o.table === null) continue;
+    const entry = stats.get(o.table) || { orderCount: 0, revenue: 0 };
+    entry.orderCount += 1;
+    entry.revenue += orderTotal(o, menu);
+    stats.set(o.table, entry);
+  }
+
+  return [...tables]
+    .sort((a, b) => a.num - b.num)
+    .map((t) => {
+      const s = stats.get(t.num) || { orderCount: 0, revenue: 0 };
+      return {
+        tableNum: t.num,
+        waiter: t.waiter,
+        orderCount: s.orderCount,
+        revenue: s.revenue,
+        avgTicket: s.orderCount > 0 ? Math.round(s.revenue / s.orderCount) : 0,
+        liveStatus: tableStatus(state, t.num),
+      };
+    })
+    .sort((a, b) => b.revenue - a.revenue || a.tableNum - b.tableNum);
+}
+
+export interface KitchenSlaMetrics {
+  trackedCount: number;
+  avgPrepMin: number;
+  avgEstMin: number;
+  onTimePct: number;
+}
+
+export function computeKitchenSla(orders: Order[], menu: MenuItem[]): KitchenSlaMetrics {
+  let trackedCount = 0;
+  let totalActual = 0;
+  let totalEst = 0;
+  let onTime = 0;
+
+  for (const o of orders) {
+    const doneAt = o.readyAt ?? o.servedAt;
+    if (!doneAt || doneAt <= o.createdAt) continue;
+    const actualMin = Math.max(1, (doneAt - o.createdAt) / 60000);
+    const estMin = Math.max(1, o.etaMin ?? orderEst(o, menu));
+    trackedCount += 1;
+    totalActual += actualMin;
+    totalEst += estMin;
+    if (actualMin <= estMin + 2) {
+      onTime += 1;
+    }
+  }
+
+  if (trackedCount === 0) {
+    return { trackedCount: 0, avgPrepMin: 0, avgEstMin: 0, onTimePct: 100 };
+  }
+
+  return {
+    trackedCount,
+    avgPrepMin: Math.round((totalActual / trackedCount) * 10) / 10,
+    avgEstMin: Math.round((totalEst / trackedCount) * 10) / 10,
+    onTimePct: Math.round((onTime / trackedCount) * 100),
+  };
+}
+
+export interface TierBreakdownRow {
+  tier: CustomerTier;
+  label: string;
+  count: number;
+  revenue: number;
+  sharePct: number;
+}
+
+export function computeTierRevenueBreakdown(insights: CustomerInsight[]): TierBreakdownRow[] {
+  const order: CustomerTier[] = ['vip', 'regular', 'new', 'dormant'];
+  const map = new Map<CustomerTier, { count: number; revenue: number }>(
+    order.map((t) => [t, { count: 0, revenue: 0 }])
+  );
+
+  let totalRev = 0;
+  for (const item of insights) {
+    const bucket = map.get(item.tier)!;
+    bucket.count += 1;
+    bucket.revenue += item.totalSpent;
+    totalRev += item.totalSpent;
+  }
+
+  return order.map((tier) => {
+    const b = map.get(tier)!;
+    return {
+      tier,
+      label: tierDisplayLabel(tier),
+      count: b.count,
+      revenue: b.revenue,
+      sharePct: totalRev > 0 ? Math.round((b.revenue / totalRev) * 100) : 0,
+    };
+  });
 }
 
 export function formatRelativeVisit(ts: number, now: number): string {
@@ -273,6 +591,7 @@ export function customersToCsv(insights: CustomerInsight[]): string {
     'Name',
     'Phone',
     'Segment',
+    'Churn Risk',
     'Visits',
     'Orders',
     'Total Spend (INR)',
@@ -287,6 +606,7 @@ export function customersToCsv(insights: CustomerInsight[]): string {
     item.customer.name,
     `+91 ${item.customer.phone}`,
     item.tierLabel,
+    item.churnRisk.toUpperCase(),
     item.customer.visits,
     item.orderCount,
     item.totalSpent,
@@ -300,4 +620,24 @@ export function customersToCsv(insights: CustomerInsight[]): string {
   return [headers, ...rows]
     .map((row) => row.map(escapeCsvCell).join(','))
     .join('\n');
+}
+
+export function analyticsSummaryToCsv(
+  scopeLabel: string,
+  categories: CategoryRevenueRow[],
+  tables: TablePerformanceRow[]
+): string {
+  const lines: Array<Array<string | number>> = [
+    [`${BRAND} Executive Analytics Report`, scopeLabel, new Date().toISOString().slice(0, 10)],
+    [],
+    ['CATEGORY PERFORMANCE'],
+    ['Category', 'Units Sold', 'Revenue (INR)', 'Share (%)'],
+    ...categories.map((c) => [c.category, c.unitsSold, c.revenue, `${c.sharePct}%`]),
+    [],
+    ['TABLE PERFORMANCE'],
+    ['Table', 'Waiter', 'Orders', 'Revenue (INR)', 'Avg Ticket (INR)', 'Live Status'],
+    ...tables.map((t) => [`Table ${t.tableNum}`, t.waiter, t.orderCount, t.revenue, t.avgTicket, t.liveStatus]),
+  ];
+
+  return lines.map((row) => row.map(escapeCsvCell).join(',')).join('\n');
 }

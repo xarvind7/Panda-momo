@@ -3,6 +3,8 @@ import type {
   CustomerRecord,
   MenuItem,
   Order,
+  PaidReceipt,
+  PaymentRequest,
   PromoOffer,
   Review,
   State,
@@ -236,6 +238,23 @@ export async function fetchSupabaseState(
         : undefined;
 
     const wifiMeta = metaMap.get('wifi') as WifiConfig | undefined;
+    const staffAccessMeta = metaMap.get('staff_access') as { code?: string } | string | undefined;
+    const staffAccessCode =
+      typeof staffAccessMeta === 'string'
+        ? staffAccessMeta
+        : typeof staffAccessMeta?.code === 'string'
+          ? staffAccessMeta.code
+          : undefined;
+    const paymentReqsMeta = metaMap.get('payment_requests') as
+      | { items?: PaymentRequest[] }
+      | PaymentRequest[]
+      | undefined;
+    const paymentRequests = Array.isArray(paymentReqsMeta)
+      ? paymentReqsMeta
+      : Array.isArray(paymentReqsMeta?.items)
+        ? paymentReqsMeta.items
+        : undefined;
+    const lastPaidMeta = metaMap.get('last_paid') as Record<number, PaidReceipt> | undefined;
     const stateMeta = metaMap.get('state_meta') as { rev?: number } | undefined;
     const hasStateMeta = metaMap.has('state_meta');
 
@@ -257,8 +276,11 @@ export async function fetchSupabaseState(
       ...(hasStateMeta || stock.length > 0 ? { stock } : {}),
       ...(tables ? { tables } : {}),
       ...(wifiMeta ? { wifi: wifiMeta } : {}),
+      ...(staffAccessCode ? { staffAccessCode } : {}),
       ...(promos ? { promos } : {}),
       ...(customers ? { customers } : {}),
+      ...(paymentRequests ? { paymentRequests } : {}),
+      ...(lastPaidMeta && typeof lastPaidMeta === 'object' ? { lastPaid: lastPaidMeta } : {}),
     };
 
     const normalized = normalizeState(rawPartial, true);
@@ -424,8 +446,11 @@ export async function pushSupabaseState(
         rows: [
           { id: 'tables', data: { items: state.tables } },
           { id: 'wifi', data: state.wifi },
+          { id: 'staff_access', data: { code: state.staffAccessCode } },
           { id: 'promos', data: { items: state.promos } },
           { id: 'customers', data: { items: state.customers } },
+          { id: 'payment_requests', data: { items: state.paymentRequests || [] } },
+          { id: 'last_paid', data: state.lastPaid || {} },
           { id: 'state_meta', data: { rev, updatedAt: Date.now() } },
         ],
       },

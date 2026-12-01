@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Check, Copy, Download, QrCode, UtensilsCrossed, X } from 'lucide-react';
 import { BRAND } from '../data';
 import { buildTableQrUrl } from '../landingSummary';
 import { showSakugaToast } from '../sakuga';
+import { playAnimeSfx } from '../themeAudio';
 import { SPRING } from '../ui';
 import { FoodQr, renderFoodQrStandeePng } from './FoodQr';
 
@@ -24,6 +25,16 @@ export default function TableQrSheet({
 }: TableQrSheetProps) {
   const [copied, setCopied] = useState(false);
   const [downloading, setDownloading] = useState(false);
+  const prevTableRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (tableNum !== null && prevTableRef.current === null) {
+      playAnimeSfx('popOpen', { force: true });
+    } else if (tableNum === null && prevTableRef.current !== null) {
+      playAnimeSfx('popClose', { force: true });
+    }
+    prevTableRef.current = tableNum;
+  }, [tableNum]);
 
   const tableUrl =
     tableNum !== null

@@ -18,7 +18,7 @@ import {
   type StockItem,
   type WifiConfig,
 } from './data';
-import { createClient, type RealtimeChannel, type SupabaseClient } from '@supabase/supabase-js';
+import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
 import {
   applyStoreAction,
   normalizeState,
@@ -39,6 +39,7 @@ const STORAGE_KEY = 'chai-pana-v1';
 const CHIME_KEY = 'chime';
 const ADMIN_SESSION_KEY = 'adm';
 const ADMIN_TOKEN_KEY = 'adm_token';
+const STAFF_CODE_STORAGE_KEY = 'panda_staff_access_code';
 
 const env =
   (typeof import.meta !== 'undefined' &&
@@ -190,10 +191,11 @@ function scheduleSupabasePull(): void {
   }, 120);
 }
 
-function connectSupabaseRealtime(): void {
+async function connectSupabaseRealtime(): Promise<void> {
   if (typeof window === 'undefined' || !CLIENT_SUPA_CONFIG) return;
   try {
     if (!supabaseClient) {
+      const { createClient } = await import('@supabase/supabase-js');
       supabaseClient = createClient(CLIENT_SUPA_CONFIG.url, CLIENT_SUPA_CONFIG.key, {
         auth: { persistSession: false, autoRefreshToken: false },
       });
@@ -464,7 +466,9 @@ if (typeof window !== 'undefined') {
 
   void fetchInitialServerState();
   connectRealtimeStream();
-  connectSupabaseRealtime();
+  window.setTimeout(() => {
+    void connectSupabaseRealtime();
+  }, 500);
 
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') {
@@ -473,7 +477,7 @@ if (typeof window !== 'undefined') {
         connectRealtimeStream();
       }
       if (CLIENT_SUPA_CONFIG && !supabaseChannelReady) {
-        connectSupabaseRealtime();
+        void connectSupabaseRealtime();
       }
     }
   });
@@ -481,7 +485,7 @@ if (typeof window !== 'undefined') {
   window.addEventListener('online', () => {
     void fetchInitialServerState();
     connectRealtimeStream();
-    connectSupabaseRealtime();
+    void connectSupabaseRealtime();
   });
 }
 
@@ -555,6 +559,7 @@ export function logoutAdmin(): void {
   } catch {
     // Ignore storage errors
   }
+  emit();
 }
 
 export async function verifyAdminLogin(
@@ -583,6 +588,7 @@ export async function verifyAdminLogin(
       } catch {
         // Ignore storage errors
       }
+      emit();
       return { ok: true };
     }
     if (res.status === 401 || res.status === 400) {
@@ -599,6 +605,7 @@ export async function verifyAdminLogin(
     } catch {
       // Ignore
     }
+    emit();
     return { ok: true };
   }
   return { ok: false, error: 'Password galat hai. Dobara try karo.' };
@@ -660,6 +667,70 @@ export async function changeAdminPassword(
   } catch {
     return { ok: false, error: 'Server connect nahi ho paya.' };
   }
+}
+
+// --- Unique Staff Access Code (Gates Floor Map, Kitchen Display & Owner Reports) ---
+
+function getStoredStaffCode(): string {
+  if (typeof window === 'undefined') return '';
+  try {
+    return (
+      window.sessionStorage.getItem(STAFF_CODE_STORAGE_KEY) ||
+      window.localStorage.getItem(STAFF_CODE_STORAGE_KEY) ||
+      ''
+    ).trim();
+  } catch {
+    return '';
+  }
+}
+
+export function hasStaffWorkspaceAccess(currentState: State = state): boolean {
+  if (hasStoredAdminSession()) return true;
+  const activeCode = (currentState?.staffAccessCode || '').trim();
+  if (!activeCode) return false;
+  const stored = getStoredStaffCode();
+  return Boolean(stored && stored === activeCode);
+}
+
+export function verifyStaffAccessCode(
+  inputCode: string,
+  currentState: State = state
+): { ok: true } | { ok: false; error: string } {
+  const clean = inputCode.trim();
+  if (!clean) {
+    return { ok: false, error: 'Unique code daalo.' };
+  }
+  const activeCode = (currentState?.staffAccessCode || '').trim();
+  if (clean !== activeCode) {
+    return { ok: false, error: 'Unique code galat hai. Admin se sahi code lo.' };
+  }
+  if (typeof window !== 'undefined') {
+    try {
+      window.sessionStorage.setItem(STAFF_CODE_STORAGE_KEY, clean);
+      window.localStorage.setItem(STAFF_CODE_STORAGE_KEY, clean);
+    } catch {
+      // Ignore storage errors
+    }
+  }
+  emit();
+  return { ok: true };
+}
+
+export function lockStaffWorkspaceAccess(): void {
+  if (typeof window !== 'undefined') {
+    try {
+      window.sessionStorage.removeItem(STAFF_CODE_STORAGE_KEY);
+      window.localStorage.removeItem(STAFF_CODE_STORAGE_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+  }
+  emit();
+}
+
+export function useStaffWorkspaceAccess(): boolean {
+  const s = useStore();
+  return hasStaffWorkspaceAccess(s);
 }
 
 // --- Chime (Web Audio two-note sine: 660Hz then 880Hz, 0.16s apart, gain 0.25) ---
@@ -961,6 +1032,16 @@ export function updateWifi(
   return res.meta as { ok: true; wifi: WifiConfig } | { ok: false; error: string };
 }
 
+export function updateStaffAccessCode(
+  rawCode: string
+): { ok: true; code: string } | { ok: false; error: string } {
+  const res = dispatchAction({
+    type: 'updateStaffAccessCode',
+    payload: { rawCode },
+  });
+  return res.meta as { ok: true; code: string } | { ok: false; error: string };
+}
+
 export function savePromoOffer(input: {
   id?: string;
   title: string;
@@ -992,6 +1073,50 @@ export function deletePromoOffer(id: string): void {
     type: 'deletePromoOffer',
     payload: { id },
   });
+}
+
+export function submitPaymentRequest(input: {
+  table: number;
+  orderIds?: number[];
+  parts: number;
+  method: string;
+  tipTotal: number;
+  promoId?: string | null;
+  customerName?: string;
+  customerPhone?: string;
+}): { ok: boolean; request?: import('./data').PaymentRequest; error?: string } {
+  const requestId = `pay_${Date.now().toString(36)}_${Math.floor(Math.random() * 1000)}`;
+  const res = dispatchAction({
+    type: 'submitPaymentRequest',
+    payload: { ...input, requestId },
+  });
+  if (res.error) return { ok: false, error: res.error };
+  return { ok: true, request: res.meta as import('./data').PaymentRequest };
+}
+
+export function approvePaymentRequest(
+  requestId: string,
+  actor = 'Admin'
+): { ok: boolean; error?: string } {
+  const res = dispatchAction({
+    type: 'approvePaymentRequest',
+    payload: { requestId, actor },
+  });
+  if (res.error) return { ok: false, error: res.error };
+  return { ok: true };
+}
+
+export function rejectPaymentRequest(
+  requestId: string,
+  note?: string,
+  actor = 'Admin'
+): { ok: boolean; error?: string } {
+  const res = dispatchAction({
+    type: 'rejectPaymentRequest',
+    payload: { requestId, note, actor },
+  });
+  if (res.error) return { ok: false, error: res.error };
+  return { ok: true };
 }
 
 export function clearOrdersAndCalls(): void {

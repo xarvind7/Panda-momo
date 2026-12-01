@@ -25,6 +25,7 @@ export interface Line {
   qty: number;
   size: 'full' | 'half';
   deal?: boolean;
+  note?: string;
 }
 
 export interface Order {
@@ -128,6 +129,29 @@ export interface WifiConfig {
   password: string;
 }
 
+export type PaymentRequestStatus = 'pending' | 'approved' | 'rejected';
+
+export interface PaymentRequest {
+  id: string;
+  table: number;
+  orderIds: number[];
+  subtotal: number;
+  discount: number;
+  promoId?: string;
+  promoTitle?: string;
+  tip: number;
+  amount: number;
+  parts: number;
+  method: string;
+  customerName?: string;
+  customerPhone?: string;
+  status: PaymentRequestStatus;
+  createdAt: number;
+  resolvedAt?: number;
+  resolvedBy?: string;
+  note?: string;
+}
+
 export interface State {
   menu: MenuItem[];
   orders: Order[];
@@ -137,7 +161,9 @@ export interface State {
   tables: TableConfig[];
   customers: CustomerRecord[];
   wifi: WifiConfig;
+  staffAccessCode: string;
   promos: PromoOffer[];
+  paymentRequests: PaymentRequest[];
   dayStart: number;
   billReq: Record<number, boolean>;
   part: Record<number, number>;
@@ -167,6 +193,7 @@ export const DEFAULT_TABLES: TableConfig[] = TABLES.map((num) => ({
 export const DEAL_ITEM = 'masala';
 export const DEAL_PRICE = 20;
 export const BRAND = 'Panda Momo';
+export const DEFAULT_STAFF_CODE = '2026';
 export const DEFAULT_WIFI: WifiConfig = {
   name: 'PandaMomo_Guest',
   password: 'momo2026',
@@ -620,9 +647,220 @@ export function catsOf(menu: MenuItem[], onlyAvailable = false): string[] {
   return [...ordered, ...custom];
 }
 
+export function halfPrice(fullPrice: number): number {
+  return Math.max(10, Math.round(fullPrice * 0.6));
+}
+
 export function linePrice(line: Line, menu?: MenuItem[]): number {
   if (line.deal) return DEAL_PRICE * line.qty;
-  return byId(line.itemId, menu).price * line.qty;
+  const item = byId(line.itemId, menu);
+  const unit = line.size === 'half' ? halfPrice(item.price) : item.price;
+  return unit * line.qty;
+}
+
+export function formatLineTitle(line: Line, menu?: MenuItem[]): string {
+  const item = byId(line.itemId, menu);
+  const sizeBadge = line.size === 'half' ? ' (Half Plate)' : '';
+  const dealBadge = line.deal ? ' (Deal)' : '';
+  return `${item.name}${sizeBadge}${dealBadge}`;
+}
+
+export const BESTSELLER_IDS: ReadonlyArray<string> = [
+  'kulhad',
+  'masala',
+  'samosa',
+  'cheesemaggi',
+  'paneerroll',
+  'coldcoffee',
+  'jalebi',
+];
+
+export function isBestsellerDish(item: MenuItem): boolean {
+  if (BESTSELLER_IDS.includes(item.id)) return true;
+  if (item.cat.toLowerCase().includes('momo')) return true;
+  return item.pos <= 1;
+}
+
+export function supportsHalfPortion(item: MenuItem): boolean {
+  if (item.price < 45) return false;
+  return item.cat !== 'Chai' && item.cat !== 'Cold';
+}
+
+export function dishCaloriesEst(item: MenuItem): number {
+  const map: Record<string, number> = {
+    masala: 110,
+    kulhad: 125,
+    irani: 165,
+    tulsi: 95,
+    samosa: 260,
+    pakoda: 290,
+    vadapav: 280,
+    bun: 210,
+    sandwich: 320,
+    maggi: 310,
+    cheesemaggi: 390,
+    paneerroll: 420,
+    vegroll: 340,
+    coldcoffee: 230,
+    nimbu: 65,
+    jalebi: 295,
+    gulab: 270,
+  };
+  return map[item.id] ?? Math.max(90, Math.round(item.price * 3.8));
+}
+
+export const MENU_CUSTOM_TAGS: Record<string, string[]> = {
+  Chai: ['Kadak Adrak', 'Kam Cheeni', 'Extra Elaichi', 'Ubaal Ke Garam'],
+  Snacks: ['Extra Lal Chutney', 'Hari Pudina Chutney', 'Extra Crispy', 'Less Spicy'],
+  'Maggi & Rolls': ['Extra Schezwan', 'Garlic Mayo Dip', 'Less Spicy', 'Extra Butter'],
+  Cold: ['Less Ice', 'Extra Strong', 'Kala Namak Masala'],
+  Meetha: ['Garma-Garam', 'Kam Chashni', 'Extra Kesar'],
+  default: ['Extra Lal Chutney', 'Garlic Mayo Dip', 'Less Spicy', 'Extra Hot'],
+};
+
+export function customTagsForDish(item: MenuItem): string[] {
+  return MENU_CUSTOM_TAGS[item.cat] ?? MENU_CUSTOM_TAGS.default;
+}
+
+export function dishPairingItem(item: MenuItem, menu: MenuItem[]): MenuItem | null {
+  const avail = menu.filter((m) => m.available && m.id !== item.id);
+  if (avail.length === 0) return null;
+  const pick = (id: string) => avail.find((m) => m.id === id) ?? null;
+
+  if (item.cat === 'Snacks' || item.cat === 'Maggi & Rolls') {
+    return pick('kulhad') ?? pick('masala') ?? pick('coldcoffee');
+  }
+  if (item.cat === 'Chai') {
+    return pick('samosa') ?? pick('bun') ?? pick('pakoda');
+  }
+  if (item.cat === 'Cold') {
+    return pick('cheesemaggi') ?? pick('paneerroll') ?? pick('samosa');
+  }
+  if (item.cat === 'Meetha') {
+    return pick('masala') ?? pick('kulhad');
+  }
+  return pick('kulhad') ?? avail[0] ?? null;
+}
+
+export interface MenuComboPreset {
+  id: string;
+  title: string;
+  subtitle: string;
+  badge: string;
+  itemIds: [string, string];
+}
+
+export interface ResolvedMenuCombo {
+  id: string;
+  title: string;
+  subtitle: string;
+  badge: string;
+  items: [MenuItem, MenuItem];
+  totalPrice: number;
+  prepMin: number;
+}
+
+export const MENU_COMBOS: ReadonlyArray<MenuComboPreset> = [
+  {
+    id: 'combo-kulhad-samosa',
+    title: 'Kulhad Adda Duo',
+    subtitle: 'Smoky Kulhad Chai + 2 Garam Aloo Samosa',
+    badge: '🔥 #1 Bestseller',
+    itemIds: ['kulhad', 'samosa'],
+  },
+  {
+    id: 'combo-maggi-coffee',
+    title: 'Campus Chill Combo',
+    subtitle: 'Cheese Maggi + Thick Frothy Cold Coffee',
+    badge: '⚡ Youth Hit',
+    itemIds: ['cheesemaggi', 'coldcoffee'],
+  },
+  {
+    id: 'combo-roll-nimbu',
+    title: 'Tandoori Roll Meal',
+    subtitle: 'Loaded Paneer Roll + Fresh Nimbu Shikanji',
+    badge: '🌯 Filling Meal',
+    itemIds: ['paneerroll', 'nimbu'],
+  },
+  {
+    id: 'combo-chai-bun',
+    title: 'Irani Subah Classic',
+    subtitle: 'Adrak Masala Chai + Makhan Tawa Bun Maska',
+    badge: '☕ Classic Pair',
+    itemIds: ['masala', 'bun'],
+  },
+];
+
+export function resolveComboCards(menu: MenuItem[]): ResolvedMenuCombo[] {
+  const byAvail = new Map(menu.filter((m) => m.available).map((m) => [m.id, m]));
+  const out: ResolvedMenuCombo[] = [];
+  for (const preset of MENU_COMBOS) {
+    const first = byAvail.get(preset.itemIds[0]);
+    const second = byAvail.get(preset.itemIds[1]);
+    if (first && second) {
+      out.push({
+        id: preset.id,
+        title: preset.title,
+        subtitle: preset.subtitle,
+        badge: preset.badge,
+        items: [first, second],
+        totalPrice: first.price + second.price,
+        prepMin: Math.max(first.prep, second.prep),
+      });
+    }
+  }
+  return out;
+}
+
+export type MenuFilterMode = 'all' | 'bestseller' | 'fast' | 'mild' | 'spicy' | 'fav';
+export type MenuSortMode = 'popular' | 'price-asc' | 'price-desc' | 'prep-asc';
+
+export function filterAndSortMenu(
+  menu: MenuItem[],
+  opts: {
+    activeCat: string;
+    search: string;
+    filter: MenuFilterMode;
+    sort: MenuSortMode;
+    favIds?: ReadonlyArray<string>;
+  }
+): MenuItem[] {
+  const q = opts.search.trim().toLowerCase();
+  const favSet = new Set(opts.favIds ?? []);
+
+  const filtered = menu.filter((item) => {
+    if (!item.available) return false;
+    if (!q && opts.activeCat !== 'ALL' && item.cat !== opts.activeCat) return false;
+    if (opts.filter === 'bestseller' && !isBestsellerDish(item)) return false;
+    if (opts.filter === 'fast' && item.prep > 4) return false;
+    if (opts.filter === 'mild' && item.spice > 1) return false;
+    if (opts.filter === 'spicy' && item.spice < 2) return false;
+    if (opts.filter === 'fav' && !favSet.has(item.id)) return false;
+
+    if (!q) return true;
+    return (
+      item.name.toLowerCase().includes(q) ||
+      item.desc.toLowerCase().includes(q) ||
+      item.cat.toLowerCase().includes(q)
+    );
+  });
+
+  const sorted = [...filtered];
+  if (opts.sort === 'price-asc') {
+    sorted.sort((a, b) => a.price - b.price || a.pos - b.pos);
+  } else if (opts.sort === 'price-desc') {
+    sorted.sort((a, b) => b.price - a.price || a.pos - b.pos);
+  } else if (opts.sort === 'prep-asc') {
+    sorted.sort((a, b) => a.prep - b.prep || a.price - b.price);
+  } else {
+    sorted.sort((a, b) => {
+      const aBest = isBestsellerDish(a) ? 0 : 1;
+      const bBest = isBestsellerDish(b) ? 0 : 1;
+      if (aBest !== bBest) return aBest - bBest;
+      return a.pos - b.pos;
+    });
+  }
+  return sorted;
 }
 
 export function orderTotal(order: Pick<Order, 'lines'>, menu?: MenuItem[]): number {
@@ -763,6 +1001,135 @@ export function upsertCustomer(
   );
 }
 
+export function findGuestOrdersByPhone(
+  orders: ReadonlyArray<Order>,
+  rawPhone: string | null | undefined,
+  placedOrderIds: ReadonlyArray<number> = []
+): { activeOrders: Order[]; pastOrders: Order[] } {
+  const norm = normalizePhone(rawPhone || '');
+  const hasPhone = norm.length === 10;
+
+  const matchesGuest = (o: Order): boolean => {
+    if (placedOrderIds.includes(o.id)) return true;
+    if (!hasPhone) return false;
+    return normalizePhone(o.customerPhone || '') === norm;
+  };
+
+  const activeOrders = orders
+    .filter((o) => !o.paid && matchesGuest(o))
+    .sort((a, b) => b.createdAt - a.createdAt);
+
+  const pastOrders = orders
+    .filter((o) => o.paid && matchesGuest(o))
+    .sort((a, b) => (b.paidAt ?? b.createdAt) - (a.paidAt ?? a.createdAt));
+
+  return { activeOrders, pastOrders };
+}
+
+export interface ReturningGuestLookup {
+  found: boolean;
+  name: string;
+  phone: string;
+  activeOrders: Order[];
+  pastOrders: Order[];
+  loyaltyPoints: number;
+  visits: number;
+}
+
+export function lookupReturningGuestByPhone(
+  state: Pick<State, 'customers' | 'orders'>,
+  rawPhone: string | null | undefined
+): ReturningGuestLookup | null {
+  const norm = normalizePhone(rawPhone || '');
+  if (norm.length !== 10) return null;
+
+  const customer = (state.customers || []).find((c) => normalizePhone(c.phone) === norm);
+  const { activeOrders, pastOrders } = findGuestOrdersByPhone(state.orders || [], norm);
+
+  if (!customer && activeOrders.length === 0 && pastOrders.length === 0) {
+    return null;
+  }
+
+  const resolvedName =
+    customer?.name ||
+    activeOrders.find((o) => o.customer)?.customer ||
+    pastOrders.find((o) => o.customer)?.customer ||
+    '';
+
+  return {
+    found: true,
+    name: resolvedName,
+    phone: norm,
+    activeOrders,
+    pastOrders,
+    loyaltyPoints: customer?.loyaltyPoints ?? 0,
+    visits: Math.max(customer?.visits ?? 0, activeOrders.length + pastOrders.length),
+  };
+}
+
+export interface MenuDealProgress {
+  hasTriggerFood: boolean;
+  hasDealInCart: boolean;
+  dealItem: MenuItem;
+  dealPrice: number;
+  regularPrice: number;
+  savings: number;
+  headline: string;
+  subline: string;
+}
+
+export function computeMenuDealProgress(
+  cart: ReadonlyArray<Line>,
+  menu: ReadonlyArray<MenuItem>
+): MenuDealProgress {
+  const dealItem = byId(DEAL_ITEM, [...menu]);
+  const regularPrice = dealItem.price || 30;
+  const savings = Math.max(0, regularPrice - DEAL_PRICE);
+  const hasDealInCart = cart.some((l) => Boolean(l.deal));
+  const hasTriggerFood = cart.some((l) => {
+    if (l.deal) return false;
+    const item = byId(l.itemId, [...menu]);
+    return item.cat === 'Snacks' || item.cat === 'Maggi & Rolls';
+  });
+
+  if (hasDealInCart) {
+    return {
+      hasTriggerFood,
+      hasDealInCart: true,
+      dealItem,
+      dealPrice: DEAL_PRICE,
+      regularPrice,
+      savings,
+      headline: `₹${DEAL_PRICE} Special ${dealItem.name} Cart Mein Added Hai!`,
+      subline: `Aapne is combo deal par seedha ₹${savings} save kiye`,
+    };
+  }
+
+  if (hasTriggerFood) {
+    return {
+      hasTriggerFood: true,
+      hasDealInCart: false,
+      dealItem,
+      dealPrice: DEAL_PRICE,
+      regularPrice,
+      savings,
+      headline: `Unlocked! Garma-Garam ${dealItem.name} sirf ₹${DEAL_PRICE} mein`,
+      subline: `Regular ₹${regularPrice} · Snack/Maggi ke saath ₹${savings} OFF`,
+    };
+  }
+
+  return {
+    hasTriggerFood: false,
+    hasDealInCart: false,
+    dealItem,
+    dealPrice: DEAL_PRICE,
+    regularPrice,
+    savings,
+    headline: `Koi bhi Snack ya Maggi add karo → ${dealItem.name} ₹${DEAL_PRICE} mein pao!`,
+    subline: `Samosa, Roll, Vada Pav ya Maggi ke saath ₹${regularPrice} wali Chai sirf ₹${DEAL_PRICE}`,
+  };
+}
+
 export function tableBill(state: Pick<State, 'orders' | 'menu'>, table: number): number {
   return tableOrders(state, table).reduce((sum, o) => sum + orderTotal(o, state.menu), 0);
 }
@@ -841,15 +1208,170 @@ export function sanitizeWifiConfig(
   return { ok: true, wifi: { name, password } };
 }
 
+export function sanitizeStaffAccessCode(
+  rawCode: string
+): { ok: true; code: string } | { ok: false; error: string } {
+  const code = rawCode.trim();
+  if (!code) {
+    return { ok: false, error: 'Unique code khali nahi ho sakta.' };
+  }
+  if (/\s/.test(code)) {
+    return { ok: false, error: 'Unique code mein space mat daalo.' };
+  }
+  if (code.length < 3) {
+    return { ok: false, error: 'Unique code kam se kam 3 characters/digits ka rakho.' };
+  }
+  if (code.length > 20) {
+    return { ok: false, error: 'Unique code 20 characters se chhota rakho.' };
+  }
+  return { ok: true, code };
+}
+
+export interface PostBillFarewellInfo {
+  displayName: string;
+  firstName: string;
+  honorificName: string;
+  headline: string;
+  subheadline: string;
+  comebackTitle: string;
+  comebackMessage: string;
+  comebackPromise: string;
+  earnedPoints: number;
+  totalLoyaltyPoints: number;
+  visitCount: number;
+  milestoneBadge: string;
+  nextVisitPassCode: string;
+  nextVisitPerk: string;
+  favDishNames: string[];
+  totalItemsCount: number;
+}
+
+export function buildPostBillFarewell(input: {
+  guestName?: string;
+  guestPhone?: string;
+  receipt: PaidReceipt;
+  table: number;
+  visits?: number;
+  loyaltyPoints?: number;
+  reviewSubmitted?: boolean;
+}): PostBillFarewellInfo {
+  const rawName = (input.guestName || input.receipt.customerName || '').trim().replace(/\s+/g, ' ');
+  const displayName = rawName.length >= 2 ? rawName : 'Pyare Mehmaan';
+  const firstName = displayName.split(' ')[0] || displayName;
+  const honorificName =
+    rawName.length >= 2
+      ? /\bji$/i.test(displayName)
+        ? displayName
+        : `${displayName} Ji`
+      : 'Pyare Mehmaan Ji';
+
+  const paidAmount = Math.max(0, Math.round(input.receipt.grand ?? input.receipt.total ?? 0));
+  const earnedPoints = Math.max(5, Math.round(paidAmount / 10));
+  const visitCount = Math.max(1, input.visits ?? 1);
+  const totalLoyaltyPoints = Math.max(earnedPoints, (input.loyaltyPoints ?? 0) + earnedPoints);
+
+  const items = input.receipt.items ?? [];
+  const totalItemsCount = items.reduce((sum, item) => sum + Math.max(1, item.qty), 0);
+  const favDishNames = items
+    .slice(0, 2)
+    .map((it) => it.name.replace(/\s*\((?:Half Plate|Deal)\)/gi, '').trim())
+    .filter(Boolean);
+
+  const dishMention =
+    favDishNames.length === 2
+      ? `${favDishNames[0]} aur ${favDishNames[1]}`
+      : favDishNames.length === 1
+        ? favDishNames[0]
+        : 'Garma-Garam Kulhad Chai aur Momos';
+
+  const milestoneBadge =
+    visitCount >= 5
+      ? '👑 Panda Family VIP'
+      : visitCount >= 2
+        ? '🌟 Chai & Momo Regular'
+        : '🧡 Panda Family Member';
+
+  const headline = input.reviewSubmitted
+    ? `Dil Se Shukriya, ${honorificName}!`
+    : `Bahut-Bahut Shukriya, ${honorificName}!`;
+
+  const subheadline =
+    visitCount > 1
+      ? `Aapki ${visitCount}th visit ne Panda Momo Café ki shaam aur bhi khaas bana di!`
+      : `Aapke aane se Panda Momo Café ki ronaq badh gayi — umeed hai aaj ka swaad dil ko chhoo gaya!`;
+
+  const comebackTitle = `${firstName} Ji, Agli Baar Phir Zaroor Aana!`;
+
+  const comebackMessage = `Aaj aapne ${dishMention} ka maza liya — agli baar apne dosto aur family ke saath phir zaroor padhariye! Table ${input.table} par aapki garma-garam Kulhad Chai, Steaming Momos aur hamari muskurahat hamesha aapka intezaar karegi.`;
+
+  const comebackPromise = input.reviewSubmitted
+    ? 'Aapka pyara feedback hamari kitchen team tak pahunch gaya hai — agli visit par aur bhi lajawab swaad milega!'
+    : 'Aap jaise mehmaan hi Panda Momo ki asli pehchaan hain — jaldi milte hain ek nayi chai adda mehfil mein!';
+
+  const phoneDigits = normalizePhone(input.guestPhone || input.receipt.customerPhone || '');
+  const codeSuffix = phoneDigits.length >= 4 ? phoneDigits.slice(-4) : String(1000 + (input.table % 900));
+  const nextVisitPassCode = `PANDA-${firstName.replace(/[^a-zA-Z]/g, '').toUpperCase().slice(0, 4) || 'VIP'}-${codeSuffix}`;
+
+  const nextVisitPerk =
+    totalLoyaltyPoints >= 100
+      ? 'Next Visit Perk: Complimentary Adrak Kulhad Chai ya Extra Dip Upgrade!'
+      : 'Next Visit Perk: Priority Table Service + Double Loyalty Points Bonus!';
+
+  return {
+    displayName,
+    firstName,
+    honorificName,
+    headline,
+    subheadline,
+    comebackTitle,
+    comebackMessage,
+    comebackPromise,
+    earnedPoints,
+    totalLoyaltyPoints,
+    visitCount,
+    milestoneBadge,
+    nextVisitPassCode,
+    nextVisitPerk,
+    favDishNames,
+    totalItemsCount,
+  };
+}
+
 export function promoActionHref(promo: Pick<PromoOffer, 'platform' | 'handleOrUrl'>): string {
   const raw = (promo.handleOrUrl || '').trim();
-  if (!raw) return '';
+  if (!raw) {
+    if (promo.platform === 'instagram' || promo.platform === 'reel') {
+      return 'https://instagram.com/xarvind07';
+    }
+    if (promo.platform === 'google') {
+      return 'https://google.com/maps';
+    }
+    return '';
+  }
   if (/^https?:\/\//i.test(raw)) return raw;
   if (promo.platform === 'instagram' || promo.platform === 'reel') {
     const handle = raw.replace(/^@+/, '').replace(/\s+/g, '');
-    return handle ? `https://instagram.com/${handle}` : '';
+    return handle ? `https://instagram.com/${handle}` : 'https://instagram.com/xarvind07';
   }
   return `https://${raw}`;
+}
+
+export function promoTargetShortLabel(promo: Pick<PromoOffer, 'platform' | 'handleOrUrl'>): string {
+  const raw = (promo.handleOrUrl || '').trim();
+  const handle =
+    raw && !/^https?:\/\//i.test(raw)
+      ? `@${raw.replace(/^@+/, '').replace(/\s+/g, '')}`
+      : '';
+  if (promo.platform === 'instagram') {
+    return handle ? `Instagram Follow (${handle})` : 'Instagram Follow Karo';
+  }
+  if (promo.platform === 'reel') {
+    return handle ? `Reel / Story Tag (${handle})` : 'Reel / Story Tag Karo';
+  }
+  if (promo.platform === 'google') {
+    return 'Google Review Do';
+  }
+  return 'Offer Target Complete Karo';
 }
 
 export function formatPromoBadge(promo: Pick<PromoOffer, 'discountType' | 'discountValue'>): string {
@@ -938,6 +1460,36 @@ export function computePromoDiscount(
       : Math.round(promo.discountValue);
   const discount = Math.max(0, Math.min(billSubtotal, raw));
   return { eligible: true, discount };
+}
+
+export function computeVerifiedPromoDiscount(
+  billSubtotal: number,
+  promo: PromoOffer | null | undefined,
+  completedPromoIds: ReadonlyArray<string>
+): {
+  eligible: boolean;
+  verified: boolean;
+  discount: number;
+  potentialDiscount: number;
+  reason?: string;
+} {
+  const base = computePromoDiscount(billSubtotal, promo);
+  if (!promo || !base.eligible) {
+    return {
+      eligible: false,
+      verified: false,
+      discount: 0,
+      potentialDiscount: 0,
+      reason: base.reason,
+    };
+  }
+  const verified = completedPromoIds.includes(promo.id);
+  return {
+    eligible: true,
+    verified,
+    discount: verified ? base.discount : 0,
+    potentialDiscount: base.discount,
+  };
 }
 
 export interface OrderTimelineStep {
@@ -1165,7 +1717,9 @@ export function makeSeed(demo: boolean, now = Date.now()): State {
       tables: DEFAULT_TABLES.map((t) => ({ ...t })),
       customers: [],
       wifi: { ...DEFAULT_WIFI },
+      staffAccessCode: DEFAULT_STAFF_CODE,
       promos: DEFAULT_PROMOS.map((p) => ({ ...p })),
+      paymentRequests: [],
       dayStart,
       billReq: {},
       part: {},
@@ -1445,7 +1999,9 @@ export function makeSeed(demo: boolean, now = Date.now()): State {
     tables: DEFAULT_TABLES.map((t) => ({ ...t })),
     customers,
     wifi: { ...DEFAULT_WIFI },
+    staffAccessCode: DEFAULT_STAFF_CODE,
     promos: DEFAULT_PROMOS.map((p) => ({ ...p })),
+    paymentRequests: [],
     dayStart,
     billReq: {},
     part: {},

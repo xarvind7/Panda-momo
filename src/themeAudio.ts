@@ -1,7 +1,17 @@
 import { useSyncExternalStore } from 'react';
 
 export type ThemeMode = 'normal' | 'dark';
-export type AnimeSfxType = 'confirm' | 'add' | 'alert' | 'back' | 'tab' | 'tap';
+export type AnimeSfxType =
+  | 'confirm'
+  | 'add'
+  | 'alert'
+  | 'back'
+  | 'tab'
+  | 'tap'
+  | 'whoosh'
+  | 'popOpen'
+  | 'popClose'
+  | 'fanfare';
 
 const THEME_STORAGE_KEY = 'panda-momo-theme-mode';
 const SFX_STORAGE_KEY = 'panda-momo-anime-sfx';
@@ -27,13 +37,14 @@ export function classifyAnimeTouchSound(
   const cls = classNames.toLowerCase();
   const tag = tagName.toLowerCase();
 
-  // Back / close / delete / minus actions -> playful downward anime "poku"
+  // Back / close / delete / reject / minus actions -> playful downward anime "poku"
   if (
     cls.includes('sheet-close') ||
     cls.includes('sk-toast-close') ||
     cls.includes('staff-alert-close') ||
     cls.includes('btn-danger') ||
     cls.includes('cart-remove-btn') ||
+    cls.includes('pay-reject-btn') ||
     text === 'x' ||
     text === '✕' ||
     text.includes('cancel') ||
@@ -42,7 +53,9 @@ export function classifyAnimeTouchSound(
     text.includes('remove') ||
     text.includes('clear') ||
     text.includes('kam karo') ||
-    text.includes('logout')
+    text.includes('logout') ||
+    text.includes('reject') ||
+    text.includes('not received')
   ) {
     return 'back';
   }
@@ -61,13 +74,24 @@ export function classifyAnimeTouchSound(
     return 'alert';
   }
 
-  // Primary confirm / order / pay / save / login -> heroic anime sparkle arpeggio
+  // Payment approval / receipt unlock -> celebratory anime fanfare
+  if (
+    cls.includes('pay-approve-btn') ||
+    text.includes('payment received') ||
+    text.includes('approve')
+  ) {
+    return 'fanfare';
+  }
+
+  // Primary confirm / order / pay / save / login / install APK -> heroic anime sparkle arpeggio
   if (
     cls.includes('cart-bar') ||
     cls.includes('landing-cta-primary') ||
+    cls.includes('pwa-install-btn') ||
     text.includes('order bhejo') ||
     text.includes('send to kitchen') ||
     text.includes('pay ') ||
+    text.includes('submit payment') ||
     text.includes('collect') ||
     text.includes('save karo') ||
     text.includes('update karo') ||
@@ -75,7 +99,9 @@ export function classifyAnimeTouchSound(
     text.includes('menu kholo') ||
     text.includes('served') ||
     text.includes('review bhejo') ||
-    text.includes('download')
+    text.includes('download') ||
+    text.includes('install') ||
+    text.includes('apk')
   ) {
     return 'confirm';
   }
@@ -214,11 +240,12 @@ export function useAnimeSfxEnabled(): boolean {
 }
 
 // ============================================================================
-// Web Audio API Full Anime-Style Synthesizer SFX Engine
+// Web Audio API Full Anime-Style Synthesizer SFX Engine (Touch + Animations)
 // ============================================================================
 
 let sharedAudioCtx: AudioContext | null = null;
 let lastPlayAt = 0;
+let sfxEventCount = 0;
 
 function getAudioContext(): AudioContext | null {
   if (typeof window === 'undefined') return null;
@@ -269,17 +296,23 @@ function scheduleTone(
 }
 
 /**
- * Plays a crisp, authentic anime-style synthesized UI sound matching the touch type.
- * Debounced by 45ms so touchstart/pointerdown + click never double-fire.
+ * Plays a crisp, authentic anime-style synthesized UI sound matching either a
+ * user touch or a UI animation/transition (route switch, modal open/close,
+ * toast popup, or payment approval fanfare).
  */
-export function playAnimeSfx(type: AnimeSfxType): AnimeSfxType | null {
+export function playAnimeSfx(
+  type: AnimeSfxType,
+  opts?: { force?: boolean }
+): AnimeSfxType | null {
   if (!currentSfxEnabled) return null;
   const nowMs = Date.now();
-  if (nowMs - lastPlayAt < 45) return null;
+  if (!opts?.force && nowMs - lastPlayAt < 45) return null;
   lastPlayAt = nowMs;
+  sfxEventCount += 1;
 
   if (typeof document !== 'undefined') {
     document.documentElement.dataset.lastSfx = type;
+    document.documentElement.dataset.sfxCount = String(sfxEventCount);
   }
 
   const ctx = getAudioContext();
@@ -287,6 +320,15 @@ export function playAnimeSfx(type: AnimeSfxType): AnimeSfxType | null {
 
   try {
     switch (type) {
+      case 'fanfare': {
+        // Celebratory JRPG / anime receipt-unlocked sparkle chord ("Kira-Kira-PAAN!")
+        scheduleTone(ctx, { type: 'triangle', startFreq: 523.25, startOffset: 0, duration: 0.11, gain: 0.12 });
+        scheduleTone(ctx, { type: 'triangle', startFreq: 659.25, startOffset: 0.065, duration: 0.12, gain: 0.13 });
+        scheduleTone(ctx, { type: 'triangle', startFreq: 783.99, startOffset: 0.13, duration: 0.13, gain: 0.13 });
+        scheduleTone(ctx, { type: 'sine', startFreq: 1046.5, endFreq: 1174.66, startOffset: 0.195, duration: 0.28, gain: 0.15 });
+        scheduleTone(ctx, { type: 'sine', startFreq: 1567.98, startOffset: 0.21, duration: 0.24, gain: 0.065 });
+        break;
+      }
       case 'confirm': {
         // Heroic Shonen / JRPG sparkle arpeggio ("Kira-Don!")
         scheduleTone(ctx, { type: 'triangle', startFreq: 587.33, endFreq: 659.25, startOffset: 0, duration: 0.08, gain: 0.12 });
@@ -307,6 +349,23 @@ export function playAnimeSfx(type: AnimeSfxType): AnimeSfxType | null {
         scheduleTone(ctx, { type: 'triangle', startFreq: 1975.53, startOffset: 0, duration: 0.09, gain: 0.05 });
         scheduleTone(ctx, { type: 'sine', startFreq: 1318.51, startOffset: 0.09, duration: 0.16, gain: 0.14 });
         scheduleTone(ctx, { type: 'triangle', startFreq: 2637.02, startOffset: 0.09, duration: 0.12, gain: 0.05 });
+        break;
+      }
+      case 'whoosh': {
+        // Silky anime page / tab slide breeze ("Shuuu-piko")
+        scheduleTone(ctx, { type: 'sine', startFreq: 320, endFreq: 860, startOffset: 0, duration: 0.11, gain: 0.055 });
+        scheduleTone(ctx, { type: 'triangle', startFreq: 960, endFreq: 1320, startOffset: 0.045, duration: 0.075, gain: 0.04 });
+        break;
+      }
+      case 'popOpen': {
+        // Crisp anime drawer / modal bloom ("Powa-kira!")
+        scheduleTone(ctx, { type: 'sine', startFreq: 440, endFreq: 880, startOffset: 0, duration: 0.085, gain: 0.085 });
+        scheduleTone(ctx, { type: 'triangle', startFreq: 1174.66, endFreq: 1567.98, startOffset: 0.04, duration: 0.095, gain: 0.06 });
+        break;
+      }
+      case 'popClose': {
+        // Smooth anime drawer / modal tuck ("Shupo")
+        scheduleTone(ctx, { type: 'sine', startFreq: 680, endFreq: 340, startOffset: 0, duration: 0.085, gain: 0.075 });
         break;
       }
       case 'back': {

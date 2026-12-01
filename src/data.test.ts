@@ -7,22 +7,32 @@ import {
   canShowDeal,
   catsOf,
   computeBillSplit,
+  computeMenuDealProgress,
   computePromoDiscount,
+  computeVerifiedPromoDiscount,
   computeStaffSpeed,
   computeTopDishes,
   deductStockForLines,
   deleteTableFromList,
   estimateEta,
+  filterAndSortMenu,
+  findGuestOrdersByPhone,
+  formatLineTitle,
   getOrderProgressInfo,
+  halfPrice,
   isLowStock,
   kitchenCardTiming,
   linePrice,
+  lookupReturningGuestByPhone,
   makeSeed,
   normalizePhone,
   orderEst,
   orderTotal,
   promoActionHref,
+  promoTargetShortLabel,
+  resolveComboCards,
   sanitizePromoOffer,
+  supportsHalfPortion,
   sanitizeWifiConfig,
   setMenu,
   shortId,
@@ -362,5 +372,157 @@ test('sanitizePromoOffer, promoActionHref, and computePromoDiscount handle perce
     const capped = computePromoDiscount(30, flatRes.promo);
     assert.equal(capped.eligible, true);
     assert.equal(capped.discount, 30);
+
+    // Verified promo discount: 0 until target completed, full discount once completed
+    const unverified = computeVerifiedPromoDiscount(200, flatRes.promo, []);
+    assert.equal(unverified.eligible, true);
+    assert.equal(unverified.verified, false);
+    assert.equal(unverified.discount, 0);
+    assert.equal(unverified.potentialDiscount, 50);
+
+    const verified = computeVerifiedPromoDiscount(200, flatRes.promo, [flatRes.promo.id]);
+    assert.equal(verified.eligible, true);
+    assert.equal(verified.verified, true);
+    assert.equal(verified.discount, 50);
   }
+
+  assert.equal(
+    promoTargetShortLabel({ platform: 'instagram', handleOrUrl: '@xarvind07' }),
+    'Instagram Follow (@xarvind07)'
+  );
+  assert.equal(
+    promoTargetShortLabel({ platform: 'google', handleOrUrl: 'https://google.com/maps' }),
+    'Google Review Do'
+  );
+});
+
+test('halfPrice, formatLineTitle, resolveComboCards, and filterAndSortMenu work properly', () => {
+  const seed = makeSeed(false);
+  // Paneer Roll is ₹110 full => ₹66 half => ₹132 for 2
+  assert.equal(halfPrice(110), 66);
+  const halfLine: Line = {
+    itemId: 'paneerroll',
+    qty: 2,
+    size: 'half',
+    note: 'Extra Lal Chutney, Less Spicy',
+  };
+  assert.equal(linePrice(halfLine, seed.menu), 132);
+  assert.equal(formatLineTitle(halfLine, seed.menu), 'Paneer Roll (Half Plate)');
+  const paneerRoll = byId('paneerroll', seed.menu);
+  assert.equal(supportsHalfPortion(paneerRoll), true);
+  assert.equal(supportsHalfPortion(byId('masala', seed.menu)), false);
+
+  const combos = resolveComboCards(seed.menu);
+  assert.equal(combos.length, 4);
+  assert.equal(combos[0].totalPrice, 80); // Kulhad (40) + Samosa (40)
+
+  const lowToHigh = filterAndSortMenu(seed.menu, {
+    activeCat: 'ALL',
+    search: '',
+    filter: 'all',
+    sort: 'price-asc',
+  });
+  assert.ok(lowToHigh[0].price <= lowToHigh[1].price);
+
+  const favFiltered = filterAndSortMenu(seed.menu, {
+    activeCat: 'ALL',
+    search: '',
+    filter: 'fav',
+    sort: 'popular',
+    favIds: ['kulhad', 'paneerroll'],
+  });
+  assert.equal(favFiltered.length, 2);
+});
+
+test('findGuestOrdersByPhone and lookupReturningGuestByPhone persist active and past orders across back navigation and re-login', () => {
+  const seed = makeSeed(true, 1_700_000_000_000);
+  // Simulate guest placing an order with phone 9876543210, then pressing Back and re-entering the same phone
+  const newLiveOrder = {
+    id: 9001,
+    table: 1,
+    channel: 'dine' as const,
+    customer: 'Aarav Verma',
+    customerPhone: '9876543210',
+    lines: [{ itemId: 'samosa', qty: 2, size: 'full' as const }],
+    status: 'cooking' as const,
+    createdAt: 1_700_000_000_000 - 120_000, // placed 2 minutes ago BEFORE re-checkin
+    etaMin: 5,
+    paid: false,
+    by: 'guest' as const,
+  };
+  const stateWithLive = {
+    ...seed,
+    orders: [newLiveOrder, ...seed.orders],
+  };
+
+  // Even with empty placedOrderIds (after Back or page reload), same phone number finds both live and past orders!
+  const found = findGuestOrdersByPhone(stateWithLive.orders, '+91 98765-43210', []);
+  assert.equal(found.activeOrders.length, 1);
+  assert.equal(found.activeOrders[0].id, 9001);
+  assert.ok(found.pastOrders.length > 0);
+
+  const returning = lookupReturningGuestByPhone(stateWithLive, '9876543210');
+  assert.ok(returning);
+  assert.equal(returning?.name, 'Aarav Verma');
+  assert.equal(returning?.activeOrders.length, 1);
+  assert.ok((returning?.pastOrders.length ?? 0) > 0);
+
+  // Deal progress bar logic
+  const emptyProgress = computeMenuDealProgress([], seed.menu);
+  assert.equal(emptyProgress.hasTriggerFood, false);
+  assert.equal(emptyProgress.hasDealInCart, false);
+
+  const unlockedProgress = computeMenuDealProgress(
+    [{ itemId: 'samosa', qty: 1, size: 'full' }],
+    seed.menu
+  );
+  assert.equal(unlockedProgress.hasTriggerFood, true);
+  assert.equal(unlockedProgress.hasDealInCart, false);
+  assert.equal(unlockedProgress.dealPrice, 20);
+});
+
+test('buildPostBillFarewell creates personalized thank-you headline, comeback invitation, and loyalty VIP pass', async () => {
+  const { buildPostBillFarewell } = await import('./data');
+  const info = buildPostBillFarewell({
+    guestName: 'Aarav Verma',
+    guestPhone: '+91 98765 43210',
+    table: 3,
+    visits: 5,
+    loyaltyPoints: 200,
+    reviewSubmitted: false,
+    receipt: {
+      total: 180,
+      grand: 198,
+      method: 'UPI / QR',
+      at: 1_700_000_000_000,
+      items: [
+        { name: 'Kulhad Chai', qty: 2, amount: 80 },
+        { name: 'Aloo Samosa (Half Plate)', qty: 1, amount: 40 },
+      ],
+    },
+  });
+
+  assert.equal(info.displayName, 'Aarav Verma');
+  assert.equal(info.honorificName, 'Aarav Verma Ji');
+  assert.equal(info.headline.includes('Aarav Verma Ji'), true);
+  assert.equal(info.comebackTitle, 'Aarav Ji, Agli Baar Phir Zaroor Aana!');
+  assert.equal(info.comebackMessage.includes('Kulhad Chai aur Aloo Samosa'), true);
+  assert.equal(info.comebackMessage.includes('Table 3'), true);
+  assert.equal(info.earnedPoints, 20);
+  assert.equal(info.totalLoyaltyPoints, 220);
+  assert.equal(info.milestoneBadge, '👑 Panda Family VIP');
+  assert.equal(info.nextVisitPassCode, 'PANDA-AARA-3210');
+
+  const fallbackInfo = buildPostBillFarewell({
+    guestName: '',
+    table: 1,
+    reviewSubmitted: true,
+    receipt: {
+      total: 40,
+      at: 1_700_000_000_000,
+    },
+  });
+  assert.equal(fallbackInfo.displayName, 'Pyare Mehmaan');
+  assert.equal(fallbackInfo.headline, 'Dil Se Shukriya, Pyare Mehmaan Ji!');
+  assert.equal(fallbackInfo.earnedPoints, 5);
 });

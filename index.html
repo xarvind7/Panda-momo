@@ -3,8 +3,12 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#FFB81C" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="theme-color" content="#1B1A4A" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Panda Momo" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
     <link rel="shortcut icon" href="/favicon-32x32.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
@@ -23,12 +27,141 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
+      rel="preload"
+      as="style"
       href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
-      rel="stylesheet"
+      onload="this.onload=null;this.rel='stylesheet'"
     />
+    <noscript>
+      <link
+        href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+        rel="stylesheet"
+      />
+    </noscript>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div
+        class="panda-boot-loader"
+        role="status"
+        aria-live="polite"
+        aria-busy="true"
+      >
+        <svg
+          width="240"
+          height="210"
+          viewBox="0 0 240 210"
+          fill="none"
+          xmlns="http://www.w3.org/2000/svg"
+          aria-label="Loading Panda Momo"
+        >
+          <!-- Ambient warm pulse glow -->
+          <circle cx="120" cy="86" r="56" fill="#F5A623" fill-opacity="0.14">
+            <animate attributeName="r" values="48;62;48" dur="2.2s" repeatCount="indefinite" />
+            <animate attributeName="fill-opacity" values="0.10;0.24;0.10" dur="2.2s" repeatCount="indefinite" />
+          </circle>
+
+          <!-- Rotating dashed golden ring -->
+          <circle
+            cx="120"
+            cy="86"
+            r="48"
+            stroke="#E8521A"
+            stroke-width="2"
+            stroke-dasharray="7 6"
+            stroke-opacity="0.65"
+          >
+            <animateTransform
+              attributeName="transform"
+              type="rotate"
+              from="0 120 86"
+              to="360 120 86"
+              dur="10s"
+              repeatCount="indefinite"
+            />
+          </circle>
+
+          <!-- Rising hot steam wisps -->
+          <g stroke="#E8521A" stroke-width="2.5" stroke-linecap="round">
+            <path d="M104 34 C101 27, 107 22, 104 15">
+              <animate attributeName="opacity" values="0.15;0.9;0.15" dur="1.5s" repeatCount="indefinite" />
+              <animateTransform attributeName="transform" type="translate" values="0 4; 0 -6; 0 4" dur="1.5s" repeatCount="indefinite" />
+            </path>
+            <path d="M120 30 C117 22, 123 17, 120 10">
+              <animate attributeName="opacity" values="0.9;0.2;0.9" dur="1.5s" repeatCount="indefinite" />
+              <animateTransform attributeName="transform" type="translate" values="0 -4; 0 5; 0 -4" dur="1.5s" repeatCount="indefinite" />
+            </path>
+            <path d="M136 34 C133 27, 139 22, 136 15">
+              <animate attributeName="opacity" values="0.25;0.95;0.25" dur="1.7s" repeatCount="indefinite" />
+              <animateTransform attributeName="transform" type="translate" values="0 3; 0 -5; 0 3" dur="1.7s" repeatCount="indefinite" />
+            </path>
+          </g>
+
+          <!-- Bouncing Panda Momo Badge -->
+          <g>
+            <animateTransform
+              attributeName="transform"
+              type="translate"
+              values="0 0; 0 -6; 0 0"
+              dur="1.4s"
+              repeatCount="indefinite"
+            />
+            <rect x="84" y="50" width="72" height="72" rx="22" fill="#1B1A4A" stroke="#F5A623" stroke-width="2.5" />
+            <!-- Panda Ears -->
+            <circle cx="99" cy="67" r="8" fill="#F5A623" />
+            <circle cx="141" cy="67" r="8" fill="#F5A623" />
+            <!-- Panda Face -->
+            <circle cx="120" cy="88" r="22" fill="#FFFDF9" stroke="#F5A623" stroke-width="2" />
+            <!-- Eye patches -->
+            <ellipse cx="111" cy="86" rx="5.5" ry="6.5" transform="rotate(-14 111 86)" fill="#1B1A4A" />
+            <ellipse cx="129" cy="86" rx="5.5" ry="6.5" transform="rotate(14 129 86)" fill="#1B1A4A" />
+            <circle cx="112" cy="84.5" r="1.8" fill="#FFFFFF" />
+            <circle cx="128" cy="84.5" r="1.8" fill="#FFFFFF" />
+            <!-- Cute nose & smile -->
+            <ellipse cx="120" cy="92" rx="3" ry="2.2" fill="#1B1A4A" />
+            <path d="M115 96 Q120 100 125 96" stroke="#1B1A4A" stroke-width="2" stroke-linecap="round" fill="none" />
+            <!-- Rosy cheeks -->
+            <circle cx="104" cy="93" r="3" fill="#F97316" fill-opacity="0.55" />
+            <circle cx="136" cy="93" r="3" fill="#F97316" fill-opacity="0.55" />
+          </g>
+
+          <!-- Animated Bouncing Loader Dots -->
+          <circle cx="102" cy="154" r="5" fill="#E8521A">
+            <animate attributeName="cy" values="154;146;154" dur="0.9s" begin="0s" repeatCount="indefinite" />
+          </circle>
+          <circle cx="120" cy="154" r="5" fill="#F5A623">
+            <animate attributeName="cy" values="154;146;154" dur="0.9s" begin="0.18s" repeatCount="indefinite" />
+          </circle>
+          <circle cx="138" cy="154" r="5" fill="#16A34A">
+            <animate attributeName="cy" values="154;146;154" dur="0.9s" begin="0.36s" repeatCount="indefinite" />
+          </circle>
+
+          <!-- Brand Title & Subtitle inside SVG for instant zero-FOUC rendering -->
+          <text
+            x="120"
+            y="182"
+            text-anchor="middle"
+            fill="#1B1A4A"
+            font-family="system-ui, -apple-system, sans-serif"
+            font-size="18"
+            font-weight="800"
+          >
+            Panda Momo
+          </text>
+          <text
+            x="120"
+            y="200"
+            text-anchor="middle"
+            fill="#8B5E34"
+            font-family="system-ui, -apple-system, sans-serif"
+            font-size="12"
+            font-weight="700"
+          >
+            Garma-Garam Chai &amp; Momos Taiyaar Ho Rahe Hain…
+          </text>
+        </svg>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
