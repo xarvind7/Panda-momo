@@ -25,6 +25,7 @@ export interface Line {
   qty: number;
   size: 'full' | 'half';
   deal?: boolean;
+  note?: string;
 }
 
 export interface Order {
@@ -128,6 +129,29 @@ export interface WifiConfig {
   password: string;
 }
 
+export type PaymentRequestStatus = 'pending' | 'approved' | 'rejected';
+
+export interface PaymentRequest {
+  id: string;
+  table: number;
+  orderIds: number[];
+  subtotal: number;
+  discount: number;
+  promoId?: string;
+  promoTitle?: string;
+  tip: number;
+  amount: number;
+  parts: number;
+  method: string;
+  customerName?: string;
+  customerPhone?: string;
+  status: PaymentRequestStatus;
+  createdAt: number;
+  resolvedAt?: number;
+  resolvedBy?: string;
+  note?: string;
+}
+
 export interface State {
   menu: MenuItem[];
   orders: Order[];
@@ -138,6 +162,7 @@ export interface State {
   customers: CustomerRecord[];
   wifi: WifiConfig;
   promos: PromoOffer[];
+  paymentRequests: PaymentRequest[];
   dayStart: number;
   billReq: Record<number, boolean>;
   part: Record<number, number>;
@@ -620,9 +645,220 @@ export function catsOf(menu: MenuItem[], onlyAvailable = false): string[] {
   return [...ordered, ...custom];
 }
 
+export function halfPrice(fullPrice: number): number {
+  return Math.max(10, Math.round(fullPrice * 0.6));
+}
+
 export function linePrice(line: Line, menu?: MenuItem[]): number {
   if (line.deal) return DEAL_PRICE * line.qty;
-  return byId(line.itemId, menu).price * line.qty;
+  const item = byId(line.itemId, menu);
+  const unit = line.size === 'half' ? halfPrice(item.price) : item.price;
+  return unit * line.qty;
+}
+
+export function formatLineTitle(line: Line, menu?: MenuItem[]): string {
+  const item = byId(line.itemId, menu);
+  const sizeBadge = line.size === 'half' ? ' (Half Plate)' : '';
+  const dealBadge = line.deal ? ' (Deal)' : '';
+  return `${item.name}${sizeBadge}${dealBadge}`;
+}
+
+export const BESTSELLER_IDS: ReadonlyArray<string> = [
+  'kulhad',
+  'masala',
+  'samosa',
+  'cheesemaggi',
+  'paneerroll',
+  'coldcoffee',
+  'jalebi',
+];
+
+export function isBestsellerDish(item: MenuItem): boolean {
+  if (BESTSELLER_IDS.includes(item.id)) return true;
+  if (item.cat.toLowerCase().includes('momo')) return true;
+  return item.pos <= 1;
+}
+
+export function supportsHalfPortion(item: MenuItem): boolean {
+  if (item.price < 45) return false;
+  return item.cat !== 'Chai' && item.cat !== 'Cold';
+}
+
+export function dishCaloriesEst(item: MenuItem): number {
+  const map: Record<string, number> = {
+    masala: 110,
+    kulhad: 125,
+    irani: 165,
+    tulsi: 95,
+    samosa: 260,
+    pakoda: 290,
+    vadapav: 280,
+    bun: 210,
+    sandwich: 320,
+    maggi: 310,
+    cheesemaggi: 390,
+    paneerroll: 420,
+    vegroll: 340,
+    coldcoffee: 230,
+    nimbu: 65,
+    jalebi: 295,
+    gulab: 270,
+  };
+  return map[item.id] ?? Math.max(90, Math.round(item.price * 3.8));
+}
+
+export const MENU_CUSTOM_TAGS: Record<string, string[]> = {
+  Chai: ['Kadak Adrak', 'Kam Cheeni', 'Extra Elaichi', 'Ubaal Ke Garam'],
+  Snacks: ['Extra Lal Chutney', 'Hari Pudina Chutney', 'Extra Crispy', 'Less Spicy'],
+  'Maggi & Rolls': ['Extra Schezwan', 'Garlic Mayo Dip', 'Less Spicy', 'Extra Butter'],
+  Cold: ['Less Ice', 'Extra Strong', 'Kala Namak Masala'],
+  Meetha: ['Garma-Garam', 'Kam Chashni', 'Extra Kesar'],
+  default: ['Extra Lal Chutney', 'Garlic Mayo Dip', 'Less Spicy', 'Extra Hot'],
+};
+
+export function customTagsForDish(item: MenuItem): string[] {
+  return MENU_CUSTOM_TAGS[item.cat] ?? MENU_CUSTOM_TAGS.default;
+}
+
+export function dishPairingItem(item: MenuItem, menu: MenuItem[]): MenuItem | null {
+  const avail = menu.filter((m) => m.available && m.id !== item.id);
+  if (avail.length === 0) return null;
+  const pick = (id: string) => avail.find((m) => m.id === id) ?? null;
+
+  if (item.cat === 'Snacks' || item.cat === 'Maggi & Rolls') {
+    return pick('kulhad') ?? pick('masala') ?? pick('coldcoffee');
+  }
+  if (item.cat === 'Chai') {
+    return pick('samosa') ?? pick('bun') ?? pick('pakoda');
+  }
+  if (item.cat === 'Cold') {
+    return pick('cheesemaggi') ?? pick('paneerroll') ?? pick('samosa');
+  }
+  if (item.cat === 'Meetha') {
+    return pick('masala') ?? pick('kulhad');
+  }
+  return pick('kulhad') ?? avail[0] ?? null;
+}
+
+export interface MenuComboPreset {
+  id: string;
+  title: string;
+  subtitle: string;
+  badge: string;
+  itemIds: [string, string];
+}
+
+export interface ResolvedMenuCombo {
+  id: string;
+  title: string;
+  subtitle: string;
+  badge: string;
+  items: [MenuItem, MenuItem];
+  totalPrice: number;
+  prepMin: number;
+}
+
+export const MENU_COMBOS: ReadonlyArray<MenuComboPreset> = [
+  {
+    id: 'combo-kulhad-samosa',
+    title: 'Kulhad Adda Duo',
+    subtitle: 'Smoky Kulhad Chai + 2 Garam Aloo Samosa',
+    badge: '🔥 #1 Bestseller',
+    itemIds: ['kulhad', 'samosa'],
+  },
+  {
+    id: 'combo-maggi-coffee',
+    title: 'Campus Chill Combo',
+    subtitle: 'Cheese Maggi + Thick Frothy Cold Coffee',
+    badge: '⚡ Youth Hit',
+    itemIds: ['cheesemaggi', 'coldcoffee'],
+  },
+  {
+    id: 'combo-roll-nimbu',
+    title: 'Tandoori Roll Meal',
+    subtitle: 'Loaded Paneer Roll + Fresh Nimbu Shikanji',
+    badge: '🌯 Filling Meal',
+    itemIds: ['paneerroll', 'nimbu'],
+  },
+  {
+    id: 'combo-chai-bun',
+    title: 'Irani Subah Classic',
+    subtitle: 'Adrak Masala Chai + Makhan Tawa Bun Maska',
+    badge: '☕ Classic Pair',
+    itemIds: ['masala', 'bun'],
+  },
+];
+
+export function resolveComboCards(menu: MenuItem[]): ResolvedMenuCombo[] {
+  const byAvail = new Map(menu.filter((m) => m.available).map((m) => [m.id, m]));
+  const out: ResolvedMenuCombo[] = [];
+  for (const preset of MENU_COMBOS) {
+    const first = byAvail.get(preset.itemIds[0]);
+    const second = byAvail.get(preset.itemIds[1]);
+    if (first && second) {
+      out.push({
+        id: preset.id,
+        title: preset.title,
+        subtitle: preset.subtitle,
+        badge: preset.badge,
+        items: [first, second],
+        totalPrice: first.price + second.price,
+        prepMin: Math.max(first.prep, second.prep),
+      });
+    }
+  }
+  return out;
+}
+
+export type MenuFilterMode = 'all' | 'bestseller' | 'fast' | 'mild' | 'spicy' | 'fav';
+export type MenuSortMode = 'popular' | 'price-asc' | 'price-desc' | 'prep-asc';
+
+export function filterAndSortMenu(
+  menu: MenuItem[],
+  opts: {
+    activeCat: string;
+    search: string;
+    filter: MenuFilterMode;
+    sort: MenuSortMode;
+    favIds?: ReadonlyArray<string>;
+  }
+): MenuItem[] {
+  const q = opts.search.trim().toLowerCase();
+  const favSet = new Set(opts.favIds ?? []);
+
+  const filtered = menu.filter((item) => {
+    if (!item.available) return false;
+    if (!q && opts.activeCat !== 'ALL' && item.cat !== opts.activeCat) return false;
+    if (opts.filter === 'bestseller' && !isBestsellerDish(item)) return false;
+    if (opts.filter === 'fast' && item.prep > 4) return false;
+    if (opts.filter === 'mild' && item.spice > 1) return false;
+    if (opts.filter === 'spicy' && item.spice < 2) return false;
+    if (opts.filter === 'fav' && !favSet.has(item.id)) return false;
+
+    if (!q) return true;
+    return (
+      item.name.toLowerCase().includes(q) ||
+      item.desc.toLowerCase().includes(q) ||
+      item.cat.toLowerCase().includes(q)
+    );
+  });
+
+  const sorted = [...filtered];
+  if (opts.sort === 'price-asc') {
+    sorted.sort((a, b) => a.price - b.price || a.pos - b.pos);
+  } else if (opts.sort === 'price-desc') {
+    sorted.sort((a, b) => b.price - a.price || a.pos - b.pos);
+  } else if (opts.sort === 'prep-asc') {
+    sorted.sort((a, b) => a.prep - b.prep || a.price - b.price);
+  } else {
+    sorted.sort((a, b) => {
+      const aBest = isBestsellerDish(a) ? 0 : 1;
+      const bBest = isBestsellerDish(b) ? 0 : 1;
+      if (aBest !== bBest) return aBest - bBest;
+      return a.pos - b.pos;
+    });
+  }
+  return sorted;
 }
 
 export function orderTotal(order: Pick<Order, 'lines'>, menu?: MenuItem[]): number {
@@ -843,13 +1079,39 @@ export function sanitizeWifiConfig(
 
 export function promoActionHref(promo: Pick<PromoOffer, 'platform' | 'handleOrUrl'>): string {
   const raw = (promo.handleOrUrl || '').trim();
-  if (!raw) return '';
+  if (!raw) {
+    if (promo.platform === 'instagram' || promo.platform === 'reel') {
+      return 'https://instagram.com/xarvind07';
+    }
+    if (promo.platform === 'google') {
+      return 'https://google.com/maps';
+    }
+    return '';
+  }
   if (/^https?:\/\//i.test(raw)) return raw;
   if (promo.platform === 'instagram' || promo.platform === 'reel') {
     const handle = raw.replace(/^@+/, '').replace(/\s+/g, '');
-    return handle ? `https://instagram.com/${handle}` : '';
+    return handle ? `https://instagram.com/${handle}` : 'https://instagram.com/xarvind07';
   }
   return `https://${raw}`;
+}
+
+export function promoTargetShortLabel(promo: Pick<PromoOffer, 'platform' | 'handleOrUrl'>): string {
+  const raw = (promo.handleOrUrl || '').trim();
+  const handle =
+    raw && !/^https?:\/\//i.test(raw)
+      ? `@${raw.replace(/^@+/, '').replace(/\s+/g, '')}`
+      : '';
+  if (promo.platform === 'instagram') {
+    return handle ? `Instagram Follow (${handle})` : 'Instagram Follow Karo';
+  }
+  if (promo.platform === 'reel') {
+    return handle ? `Reel / Story Tag (${handle})` : 'Reel / Story Tag Karo';
+  }
+  if (promo.platform === 'google') {
+    return 'Google Review Do';
+  }
+  return 'Offer Target Complete Karo';
 }
 
 export function formatPromoBadge(promo: Pick<PromoOffer, 'discountType' | 'discountValue'>): string {
@@ -938,6 +1200,36 @@ export function computePromoDiscount(
       : Math.round(promo.discountValue);
   const discount = Math.max(0, Math.min(billSubtotal, raw));
   return { eligible: true, discount };
+}
+
+export function computeVerifiedPromoDiscount(
+  billSubtotal: number,
+  promo: PromoOffer | null | undefined,
+  completedPromoIds: ReadonlyArray<string>
+): {
+  eligible: boolean;
+  verified: boolean;
+  discount: number;
+  potentialDiscount: number;
+  reason?: string;
+} {
+  const base = computePromoDiscount(billSubtotal, promo);
+  if (!promo || !base.eligible) {
+    return {
+      eligible: false,
+      verified: false,
+      discount: 0,
+      potentialDiscount: 0,
+      reason: base.reason,
+    };
+  }
+  const verified = completedPromoIds.includes(promo.id);
+  return {
+    eligible: true,
+    verified,
+    discount: verified ? base.discount : 0,
+    potentialDiscount: base.discount,
+  };
 }
 
 export interface OrderTimelineStep {
@@ -1166,6 +1458,7 @@ export function makeSeed(demo: boolean, now = Date.now()): State {
       customers: [],
       wifi: { ...DEFAULT_WIFI },
       promos: DEFAULT_PROMOS.map((p) => ({ ...p })),
+      paymentRequests: [],
       dayStart,
       billReq: {},
       part: {},
@@ -1446,6 +1739,7 @@ export function makeSeed(demo: boolean, now = Date.now()): State {
     customers,
     wifi: { ...DEFAULT_WIFI },
     promos: DEFAULT_PROMOS.map((p) => ({ ...p })),
+    paymentRequests: [],
     dayStart,
     billReq: {},
     part: {},

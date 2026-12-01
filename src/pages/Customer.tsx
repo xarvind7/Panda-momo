@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
+  AlertTriangle,
   Armchair,
   ArrowLeft,
   ArrowRight,
@@ -14,16 +15,23 @@ import {
   Film,
   Flame,
   Gift,
+  Heart,
   Instagram,
   Layers,
+  LayoutGrid,
   Leaf,
+  List,
+  Lock,
   Minus,
   Plus,
   QrCode,
   Receipt,
+  RotateCcw,
   Search,
   Send,
+  ShieldCheck,
   ShoppingBag,
+  SlidersHorizontal,
   Sparkles,
   Star,
   Target,
@@ -41,35 +49,50 @@ import {
   catsOf,
   computeBillSplit,
   computePromoDiscount,
+  computeVerifiedPromoDiscount,
+  customTagsForDish,
   DEAL_ITEM,
   DEAL_PRICE,
+  dishCaloriesEst,
+  dishPairingItem,
   estimateEta,
+  filterAndSortMenu,
   fmt,
   fmtMMSS,
+  formatLineTitle,
   formatPromoBadge,
   getOrderProgressInfo,
+  halfPrice,
+  isBestsellerDish,
   linePrice,
   orderFillPct,
   orderTotal,
   PAYMENT_METHODS,
   promoActionHref,
+  promoTargetShortLabel,
+  resolveComboCards,
   shortId,
+  supportsHalfPortion,
   tableNumsOf,
   tableStatus,
   waiterOf,
   type Line,
+  type MenuFilterMode,
   type MenuItem,
+  type MenuSortMode,
   type Order,
+  type PromoOffer,
   type PromoPlatform,
+  type ResolvedMenuCombo,
   type Status,
 } from '../data';
 import {
   addReview,
   callWaiter,
-  payShare,
   placeOrder,
   playChime,
   registerGuest,
+  submitPaymentRequest,
   useNow,
   useStore,
 } from '../store';
@@ -83,6 +106,7 @@ import {
   ThemeAndSoundControls,
 } from '../ui';
 import { showSakugaToast } from '../sakuga';
+import { playAnimeSfx } from '../themeAudio';
 import ReceiptPrinter from '../ReceiptPrinter';
 import TableQrSheet from '../components/TableQrSheet';
 
@@ -203,23 +227,78 @@ export default function Customer({ initialTable }: { initialTable: number | null
   const [tab, setTab] = useState<GuestTab>('menu');
   const [search, setSearch] = useState('');
   const [activeCat, setActiveCat] = useState<string>('ALL');
-  const [tasteFilter, setTasteFilter] = useState<'all' | 'fast' | 'mild' | 'spicy'>('all');
+  const [tasteFilter, setTasteFilter] = useState<MenuFilterMode>('all');
+  const [menuSort, setMenuSort] = useState<MenuSortMode>('popular');
+  const [menuViewMode, setMenuViewMode] = useState<'grid' | 'list'>('grid');
+  const [favIds, setFavIds] = useState<string[]>(() => {
+    if (typeof window === 'undefined') return ['kulhad', 'samosa'];
+    try {
+      const raw = window.localStorage.getItem('panda-fav-dishes-v1');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return parsed.filter((x) => typeof x === 'string');
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    return ['kulhad', 'samosa'];
+  });
   const [cart, setCart] = useState<Line[]>([]);
   const [cartOpen, setCartOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [detailItem, setDetailItem] = useState<MenuItem | null>(null);
+  const [customSize, setCustomSize] = useState<'full' | 'half'>('full');
+  const [customTags, setCustomTags] = useState<string[]>([]);
+  const [customNote, setCustomNote] = useState<string>('');
+  const [customQty, setCustomQty] = useState<number>(1);
   const [heroImgErr, setHeroImgErr] = useState(false);
   const [bannerImgErr, setBannerImgErr] = useState(false);
 
   const [sessionStartedAt, setSessionStartedAt] = useState<number>(() => Date.now());
   const [placedOrderIds, setPlacedOrderIds] = useState<number[]>([]);
   const [hasPaidInSession, setHasPaidInSession] = useState<boolean>(false);
+  const [submittedPaymentReqId, setSubmittedPaymentReqId] = useState<string | null>(null);
+
+  // Anime animation SFX for Guest tab transitions and drawers/modals
+  const prevTabRef = useRef<GuestTab>(tab);
+  useEffect(() => {
+    if (prevTabRef.current !== tab) {
+      prevTabRef.current = tab;
+      playAnimeSfx('whoosh', { force: true });
+    }
+  }, [tab]);
+
+  const prevCartOpenRef = useRef<boolean>(cartOpen);
+  useEffect(() => {
+    if (cartOpen !== prevCartOpenRef.current) {
+      prevCartOpenRef.current = cartOpen;
+      playAnimeSfx(cartOpen ? 'popOpen' : 'popClose', { force: true });
+    }
+  }, [cartOpen]);
+
+  const prevHelpOpenRef = useRef<boolean>(helpOpen);
+  useEffect(() => {
+    if (helpOpen !== prevHelpOpenRef.current) {
+      prevHelpOpenRef.current = helpOpen;
+      playAnimeSfx(helpOpen ? 'popOpen' : 'popClose', { force: true });
+    }
+  }, [helpOpen]);
+
+  const prevDetailRef = useRef<MenuItem | null>(detailItem);
+  useEffect(() => {
+    if (Boolean(detailItem) !== Boolean(prevDetailRef.current)) {
+      prevDetailRef.current = detailItem;
+      playAnimeSfx(detailItem ? 'popOpen' : 'popClose', { force: true });
+    }
+  }, [detailItem]);
 
   // Bill tab local controls
   const [splitParts, setSplitParts] = useState<number>(1);
   const [tipPct, setTipPct] = useState<number>(10);
   const [method, setMethod] = useState<string>('UPI');
   const [selectedPromoId, setSelectedPromoId] = useState<string | null>(null);
+  const [completedPromoIds, setCompletedPromoIds] = useState<string[]>([]);
+  const [verifyingPromoId, setVerifyingPromoId] = useState<string | null>(null);
   const [receiptEmail, setReceiptEmail] = useState('');
   const [receiptSentTo, setReceiptSentTo] = useState('');
   const [stars, setStars] = useState<number>(5);
@@ -256,21 +335,106 @@ export default function Customer({ initialTable }: { initialTable: number | null
 
   const showDeal = useMemo(() => canShowDeal(cart, state.menu), [cart, state.menu]);
 
-  const filteredMenu = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return availMenu.filter((m) => {
-      if (q) {
-        const hay = `${m.name} ${m.desc} ${m.cat}`.toLowerCase();
-        if (!hay.includes(q)) return false;
-      } else if (activeCat !== 'ALL' && m.cat !== activeCat) {
-        return false;
+  const comboCards = useMemo(() => resolveComboCards(state.menu), [state.menu]);
+
+  const filteredMenu = useMemo(
+    () =>
+      filterAndSortMenu(availMenu, {
+        activeCat,
+        search,
+        filter: tasteFilter,
+        sort: menuSort,
+        favIds,
+      }),
+    [availMenu, search, activeCat, tasteFilter, menuSort, favIds]
+  );
+
+  function openDishCustomizer(item: MenuItem) {
+    setDetailItem(item);
+    setCustomSize('full');
+    setCustomTags([]);
+    setCustomNote('');
+    setCustomQty(Math.max(1, getQty(item.id)));
+  }
+
+  function toggleFavoriteDish(itemId: string, itemName: string) {
+    setFavIds((prev) => {
+      const exists = prev.includes(itemId);
+      const next = exists ? prev.filter((id) => id !== itemId) : [...prev, itemId];
+      try {
+        window.localStorage.setItem('panda-fav-dishes-v1', JSON.stringify(next));
+      } catch {
+        // Ignore storage errors
       }
-      if (tasteFilter === 'fast') return m.prep <= 4;
-      if (tasteFilter === 'mild') return m.spice === 0;
-      if (tasteFilter === 'spicy') return m.spice >= 2;
-      return true;
+      playAnimeSfx(exists ? 'back' : 'add', { force: true });
+      showSakugaToast(
+        exists ? `${itemName} favorites se hata diya` : `${itemName} favorites mein save ho gaya!`,
+        exists ? 'gold' : 'green',
+        exists ? 'REMOVED' : 'SAVED ❤️'
+      );
+      return next;
     });
-  }, [availMenu, search, activeCat, tasteFilter]);
+  }
+
+  function handleAddComboToCart(combo: ResolvedMenuCombo) {
+    setCart((prev) => {
+      let next = [...prev];
+      for (const dish of combo.items) {
+        const idx = next.findIndex(
+          (l) => l.itemId === dish.id && !l.deal && l.size === 'full' && !l.note
+        );
+        if (idx === -1) {
+          next.push({ itemId: dish.id, qty: 1, size: 'full', note: `Combo: ${combo.title}` });
+        } else {
+          next = next.map((l, i) => (i === idx ? { ...l, qty: l.qty + 1 } : l));
+        }
+      }
+      return next;
+    });
+    playAnimeSfx('add', { force: true });
+    showSakugaToast(
+      `${combo.title} (${combo.items.map((i) => i.name).join(' + ')}) cart mein add ho gaya!`,
+      'gold',
+      'COMBO!'
+    );
+  }
+
+  function handleApplyDishCustomization() {
+    if (!detailItem) return;
+    const combinedNote = [...customTags, customNote.trim()].filter(Boolean).join(', ');
+    const targetSize = supportsHalfPortion(detailItem) ? customSize : 'full';
+    const qtyToAdd = Math.max(1, customQty);
+
+    setCart((prev) => {
+      const idx = prev.findIndex(
+        (l) =>
+          l.itemId === detailItem.id &&
+          !l.deal &&
+          l.size === targetSize &&
+          (l.note || '') === combinedNote
+      );
+      if (idx === -1) {
+        return [
+          ...prev,
+          {
+            itemId: detailItem.id,
+            qty: qtyToAdd,
+            size: targetSize,
+            ...(combinedNote ? { note: combinedNote } : {}),
+          },
+        ];
+      }
+      return prev.map((l, i) => (i === idx ? { ...l, qty: qtyToAdd } : l));
+    });
+
+    playAnimeSfx('add', { force: true });
+    showSakugaToast(
+      `${qtyToAdd}× ${detailItem.name}${targetSize === 'half' ? ' (Half)' : ''} cart mein add ho gaya!`,
+      'green',
+      'ADDED!'
+    );
+    setDetailItem(null);
+  }
 
   // Active orders strictly for THIS guest ("oder kare to bus jo oder kare vahi show ho")
   const myActiveOrders = useMemo(() => {
@@ -317,8 +481,79 @@ export default function Customer({ initialTable }: { initialTable: number | null
   );
 
   const paidParts = table ? state.part[table] ?? 0 : 0;
-  const lastPaid = hasPaidInSession && table ? state.lastPaid[table] : undefined;
+
+  // Match the current guest session's latest PaymentRequest (live synced via Supabase + SSE)
+  const tablePaymentReq = useMemo(() => {
+    if (!table) return null;
+    const phone = guestProfile?.phone;
+    const reqs = (state.paymentRequests || [])
+      .filter((r) => {
+        if (r.table !== table) return false;
+        if (submittedPaymentReqId && r.id === submittedPaymentReqId) return true;
+        if (placedOrderIds.length > 0 && r.orderIds.some((id) => placedOrderIds.includes(id))) {
+          return true;
+        }
+        return Boolean(phone) && r.customerPhone === phone && r.createdAt >= sessionStartedAt;
+      })
+      .sort((a, b) => b.createdAt - a.createdAt);
+    return reqs[0] ?? null;
+  }, [
+    state.paymentRequests,
+    table,
+    submittedPaymentReqId,
+    placedOrderIds,
+    guestProfile?.phone,
+    sessionStartedAt,
+  ]);
+
+  const pendingPaymentReq = tablePaymentReq?.status === 'pending' ? tablePaymentReq : null;
+  const rejectedPaymentReq = tablePaymentReq?.status === 'rejected' ? tablePaymentReq : null;
+  const approvedPaymentReq = tablePaymentReq?.status === 'approved' ? tablePaymentReq : null;
+
+  // Receipt stays strictly locked until Admin approves payment!
+  const lastPaid =
+    !pendingPaymentReq && (hasPaidInSession || Boolean(approvedPaymentReq)) && table
+      ? state.lastPaid[table]
+      : undefined;
   const [copiedWifi, setCopiedWifi] = useState(false);
+
+  // Live watcher: unlock Receipt with anime fanfare the moment Admin approves!
+  const prevPaymentStatusRef = useRef<string | null>(null);
+  useEffect(() => {
+    const nextStatus = tablePaymentReq ? `${tablePaymentReq.id}:${tablePaymentReq.status}` : null;
+    const prev = prevPaymentStatusRef.current;
+    prevPaymentStatusRef.current = nextStatus;
+
+    if (!tablePaymentReq) return;
+    if (tablePaymentReq.status === 'approved' && prev !== nextStatus) {
+      setHasPaidInSession(true);
+      setSelectedPromoId(null);
+      setCompletedPromoIds([]);
+      setVerifyingPromoId(null);
+      setReceiptSentTo('');
+      setReceiptEmail('');
+      setReviewText('');
+      setStars(5);
+      setReviewSentAt(null);
+      playAnimeSfx('fanfare', { force: true });
+      showSakugaToast(
+        'Admin ne payment approve kar diya! Aapki receipt unlock ho gayi!',
+        'green',
+        'APPROVED!'
+      );
+    } else if (
+      tablePaymentReq.status === 'rejected' &&
+      prev &&
+      prev.endsWith(':pending')
+    ) {
+      playAnimeSfx('alert', { force: true });
+      showSakugaToast(
+        'Admin ne payment receive confirm nahi kiya. Kripya dubara check karein.',
+        'red',
+        'CHECK!'
+      );
+    }
+  }, [tablePaymentReq]);
 
   // Live order status-transition watcher so guest is alerted when kitchen starts cooking or finishes!
   const prevOrderStatusRef = useRef<Record<number, Status>>({});
@@ -403,6 +638,7 @@ export default function Customer({ initialTable }: { initialTable: number | null
     setSessionStartedAt(Date.now());
     setPlacedOrderIds([]);
     setHasPaidInSession(false);
+    setSubmittedPaymentReqId(null);
     setGuestProfile(profile);
     setGuestErr('');
     showSakugaToast(`Swagat hai, ${res.name}!`, 'gold', 'WELCOME!');
@@ -482,33 +718,54 @@ export default function Customer({ initialTable }: { initialTable: number | null
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
+  function handleTriggerPromoTarget(p: PromoOffer, discountAmt: number) {
+    if (paidParts > 0) return;
+    setVerifyingPromoId(p.id);
+    playAnimeSfx('tap', { force: true });
+    window.setTimeout(() => {
+      setCompletedPromoIds((prev) => (prev.includes(p.id) ? prev : [...prev, p.id]));
+      setSelectedPromoId(p.id);
+      setVerifyingPromoId((curr) => (curr === p.id ? null : curr));
+      playAnimeSfx('confirm', { force: true });
+      showSakugaToast(
+        `${p.title} complete! ${formatPromoBadge(p)} (-${fmt(discountAmt)}) bill par apply ho gaya!`,
+        'green',
+        'APPLIED!'
+      );
+    }, 650);
+  }
+
   function handlePayShare() {
     if (!table || myBillTotal <= 0) return;
     const activePromo = selectedPromoId
       ? (state.promos || []).find((p) => p.id === selectedPromoId)
       : undefined;
-    const promoCalc = computePromoDiscount(myBillTotal, activePromo);
-    const netSubtotal = Math.max(0, myBillTotal - (promoCalc.eligible ? promoCalc.discount : 0));
-    const { tip, share } = computeBillSplit(netSubtotal, tipPct, splitParts);
-    const closed = payShare(
+    const promoCalc = computeVerifiedPromoDiscount(myBillTotal, activePromo, completedPromoIds);
+    const netSubtotal = Math.max(0, myBillTotal - (promoCalc.verified ? promoCalc.discount : 0));
+    const { tip, grand } = computeBillSplit(netSubtotal, tipPct, splitParts);
+    const res = submitPaymentRequest({
       table,
-      splitParts,
+      orderIds: myOrders.map((o) => o.id),
+      parts: splitParts,
       method,
-      tip,
-      promoCalc.eligible && activePromo ? activePromo.id : null
-    );
-    if (closed) {
-      setHasPaidInSession(true);
-      showSakugaToast(`${fmt(netSubtotal)} bill clear ho gaya!`, 'green', 'PAID!');
-      setSelectedPromoId(null);
-      setReceiptSentTo('');
-      setReceiptEmail('');
-      setReviewText('');
-      setStars(5);
-      setReviewSentAt(null);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      tipTotal: tip,
+      promoId: promoCalc.verified && activePromo ? activePromo.id : null,
+      customerName: guestProfile?.name,
+      customerPhone: guestProfile?.phone,
+    });
+    if (res.ok && res.request) {
+      setSubmittedPaymentReqId(res.request.id);
+      setHasPaidInSession(false);
+      playAnimeSfx('confirm', { force: true });
+      showSakugaToast(
+        `${fmt(grand)} payment Admin approval ke liye submit ho gaya! Approve hote hi receipt milegi.`,
+        'gold',
+        'SENT!'
+      );
+      window.scrollTo({ top: 0, behavior: 'auto' });
     } else {
-      showSakugaToast(`${fmt(share)} paid! Agla share baaki hai.`, 'gold', 'PAID!');
+      playAnimeSfx('alert', { force: true });
+      showSakugaToast(res.error || 'Payment submit nahi ho paya.', 'red', 'ERR');
     }
   }
 
@@ -854,9 +1111,10 @@ export default function Customer({ initialTable }: { initialTable: number | null
   }
 
   const activePromos = (state.promos || []).filter((p) => p.active);
-  const selectedPromo = activePromos.find((p) => p.id === selectedPromoId) || null;
-  const promoCalc = computePromoDiscount(myBillTotal, selectedPromo);
-  const appliedDiscount = promoCalc.eligible ? promoCalc.discount : 0;
+  const rawSelectedPromo = activePromos.find((p) => p.id === selectedPromoId) || null;
+  const promoCalc = computeVerifiedPromoDiscount(myBillTotal, rawSelectedPromo, completedPromoIds);
+  const selectedPromo = promoCalc.verified ? rawSelectedPromo : null;
+  const appliedDiscount = promoCalc.verified ? promoCalc.discount : 0;
   const discountedSubtotal = Math.max(0, myBillTotal - appliedDiscount);
   const splitCalc = computeBillSplit(discountedSubtotal, tipPct, splitParts);
 
@@ -1025,36 +1283,112 @@ export default function Customer({ initialTable }: { initialTable: number | null
               {/* Admin-Customizable Social Promo Offers Strip */}
               {activePromos.length > 0 && (
                 <div className="guest-promo-rail" aria-label="Special discount offers">
-                  {activePromos.map((p) => (
-                    <motion.button
-                      key={p.id}
-                      type="button"
-                      className={`guest-promo-pill ${selectedPromoId === p.id ? 'is-selected' : ''}`}
-                      whileHover={{ y: -2 }}
-                      whileTap={{ scale: 0.96 }}
-                      transition={SPRING}
-                      onClick={() => {
-                        setSelectedPromoId(p.id);
-                        if (myBillTotal > 0) {
-                          setTab('bill');
-                          showSakugaToast(`${p.title} select ho gaya!`, 'gold', 'OFFER!');
-                        } else {
-                          showSakugaToast(
-                            `${p.title} (${formatPromoBadge(p)}) — Order ke baad Bill par apply hoga!`,
-                            'gold',
-                            'OFFER!'
-                          );
-                        }
-                      }}
-                    >
-                      <span className="guest-promo-pill-badge">
-                        <PromoPlatformIcon platform={p.platform} size={13} />
-                        <span>{formatPromoBadge(p)}</span>
-                      </span>
-                      <span className="guest-promo-pill-title">{p.title}</span>
-                    </motion.button>
-                  ))}
+                  {activePromos.map((p) => {
+                    const isVerifiedAndSelected =
+                      selectedPromoId === p.id && completedPromoIds.includes(p.id);
+                    return (
+                      <motion.button
+                        key={p.id}
+                        type="button"
+                        className={`guest-promo-pill ${isVerifiedAndSelected ? 'is-selected' : ''}`}
+                        whileHover={{ y: -2 }}
+                        whileTap={{ scale: 0.96 }}
+                        transition={SPRING}
+                        onClick={() => {
+                          if (myBillTotal > 0) {
+                            setTab('bill');
+                            showSakugaToast(
+                              `Bill par '${promoTargetShortLabel(p)}' click karke ${formatPromoBadge(p)} apply karo!`,
+                              'gold',
+                              'OFFER!'
+                            );
+                          } else {
+                            showSakugaToast(
+                              `${p.title} (${formatPromoBadge(p)}) — Order ke baad Bill par '${promoTargetShortLabel(p)}' karke apply hoga!`,
+                              'gold',
+                              'OFFER!'
+                            );
+                          }
+                        }}
+                      >
+                        <span className="guest-promo-pill-badge">
+                          <PromoPlatformIcon platform={p.platform} size={13} />
+                          <span>{formatPromoBadge(p)}</span>
+                        </span>
+                        <span className="guest-promo-pill-title">{p.title}</span>
+                      </motion.button>
+                    );
+                  })}
                 </div>
+              )}
+
+              {/* Chef's Hot Combos & Adda Duos Spotlight Rail */}
+              {!search.trim() && comboCards.length > 0 && (
+                <section
+                  className="menu-combos-section"
+                  aria-label="Chef's Hot Combos and Adda Duos"
+                  data-testid="menu-combos-rail"
+                >
+                  <div className="menu-combos-head">
+                    <div>
+                      <span className="menu-combos-kicker">CHEF&apos;S CURATED PAIRINGS</span>
+                      <h3 className="menu-combos-title">Today&apos;s Hot Combos &amp; Adda Duos</h3>
+                    </div>
+                    <span className="menu-combos-sub">1-Tap Add Both</span>
+                  </div>
+                  <div className="menu-combos-rail">
+                    {comboCards.map((combo) => (
+                      <motion.div
+                        key={combo.id}
+                        data-testid={`menu-combo-card-${combo.id}`}
+                        className="menu-combo-card"
+                        whileHover={{ y: -2 }}
+                        transition={SPRING}
+                      >
+                        <div className="menu-combo-top">
+                          <span className="menu-combo-badge">{combo.badge}</span>
+                          <span className="menu-combo-prep tabular-nums">
+                            <Clock size={11} strokeWidth={2.4} aria-hidden="true" /> ~{combo.prepMin}m
+                          </span>
+                        </div>
+                        <div className="menu-combo-Visual">
+                          <div className="menu-combo-avatars">
+                            {combo.items.map((ci) => (
+                              <DishThumb
+                                key={ci.id}
+                                img={ci.img}
+                                emoji={ci.emoji}
+                                alt={ci.name}
+                                className="menu-combo-thumb"
+                                size={42}
+                              />
+                            ))}
+                          </div>
+                          <div className="menu-combo-copy">
+                            <div className="menu-combo-name">{combo.title}</div>
+                            <div className="menu-combo-desc">{combo.subtitle}</div>
+                          </div>
+                        </div>
+                        <div className="menu-combo-foot">
+                          <div className="menu-combo-price tabular-nums">
+                            <strong>{fmt(combo.totalPrice)}</strong>
+                            <span>2 Items</span>
+                          </div>
+                          <motion.button
+                            type="button"
+                            data-testid={`add-combo-btn-${combo.id}`}
+                            className="btn btn-sm menu-combo-add-btn"
+                            whileTap={{ scale: 0.94 }}
+                            onClick={() => handleAddComboToCart(combo)}
+                          >
+                            <Plus size={13} strokeWidth={2.6} aria-hidden="true" />
+                            <span>Add Combo</span>
+                          </motion.button>
+                        </div>
+                      </motion.div>
+                    ))}
+                  </div>
+                </section>
               )}
 
               <div className="search-wrap">
@@ -1110,31 +1444,89 @@ export default function Customer({ initialTable }: { initialTable: number | null
                 </div>
               )}
 
-              <div className="taste-filter-bar" role="group" aria-label="Quick taste and prep filter">
-                {(
-                  [
-                    { id: 'all', label: 'All', Icon: Sparkles },
-                    { id: 'fast', label: 'Fast (≤4m)', Icon: Zap },
-                    { id: 'mild', label: 'Mild', Icon: Leaf },
-                    { id: 'spicy', label: 'Teekha', Icon: Flame },
-                  ] as const
-                ).map(({ id, label, Icon }) => (
-                  <motion.button
-                    key={id}
-                    type="button"
-                    aria-pressed={tasteFilter === id}
-                    className={`taste-chip ${tasteFilter === id ? 'on' : ''}`}
-                    whileTap={{ scale: 0.94 }}
-                    transition={SPRING}
-                    onClick={() => setTasteFilter(id)}
-                  >
-                    <Icon size={13} strokeWidth={2.3} aria-hidden="true" />
-                    <span>{label}</span>
-                  </motion.button>
-                ))}
+              {/* Upgraded Filter, Sort & Grid/List View Mode Toolbar */}
+              <div className="menu-controls-stack">
+                <div className="taste-filter-bar" role="group" aria-label="Quick taste and prep filter">
+                  {(
+                    [
+                      { id: 'all', label: 'All', Icon: Sparkles },
+                      { id: 'bestseller', label: 'Bestsellers', Icon: Star },
+                      { id: 'fast', label: 'Fast (≤4m)', Icon: Zap },
+                      { id: 'mild', label: 'Mild', Icon: Leaf },
+                      { id: 'spicy', label: 'Teekha', Icon: Flame },
+                      {
+                        id: 'fav',
+                        label: `Saved (${favIds.length})`,
+                        Icon: Heart,
+                      },
+                    ] as const
+                  ).map(({ id, label, Icon }) => (
+                    <motion.button
+                      key={id}
+                      type="button"
+                      data-testid={`menu-filter-${id}`}
+                      aria-pressed={tasteFilter === id}
+                      className={`taste-chip ${tasteFilter === id ? 'on' : ''}`}
+                      whileTap={{ scale: 0.94 }}
+                      transition={SPRING}
+                      onClick={() => setTasteFilter(id)}
+                    >
+                      <Icon size={13} strokeWidth={2.3} aria-hidden="true" />
+                      <span>{label}</span>
+                    </motion.button>
+                  ))}
+                </div>
+
+                <div className="menu-sort-view-bar">
+                  <div className="menu-sort-pills" role="group" aria-label="Sort menu items">
+                    {(
+                      [
+                        { id: 'popular', label: '★ Popular' },
+                        { id: 'price-asc', label: '₹ Low → High' },
+                        { id: 'price-desc', label: '₹ High → Low' },
+                        { id: 'prep-asc', label: '⚡ Fastest' },
+                      ] as const
+                    ).map((s) => (
+                      <button
+                        key={s.id}
+                        type="button"
+                        data-testid={`menu-sort-${s.id}`}
+                        className={`menu-sort-chip ${menuSort === s.id ? 'on' : ''}`}
+                        onClick={() => setMenuSort(s.id)}
+                      >
+                        {s.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="menu-view-toggle" role="group" aria-label="Menu layout view">
+                    <button
+                      type="button"
+                      data-testid="menu-view-grid"
+                      aria-label="Grid view"
+                      className={`menu-view-btn ${menuViewMode === 'grid' ? 'on' : ''}`}
+                      onClick={() => setMenuViewMode('grid')}
+                    >
+                      <LayoutGrid size={14} strokeWidth={2.3} />
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="menu-view-list"
+                      aria-label="List view"
+                      className={`menu-view-btn ${menuViewMode === 'list' ? 'on' : ''}`}
+                      onClick={() => setMenuViewMode('list')}
+                    >
+                      <List size={14} strokeWidth={2.3} />
+                    </button>
+                  </div>
+                </div>
               </div>
 
-              <motion.div layout className="menu-list">
+              <motion.div
+                layout
+                data-testid="guest-menu-list"
+                className={`menu-list ${menuViewMode === 'grid' ? 'is-grid-mode' : 'is-list-mode'}`}
+              >
                 <AnimatePresence mode="popLayout">
                   {filteredMenu.length === 0 ? (
                     <motion.div
@@ -1167,11 +1559,18 @@ export default function Customer({ initialTable }: { initialTable: number | null
                     filteredMenu.map((item, index) => {
                       const qty = getQty(item.id);
                       const spice = spiceDots(item.spice);
+                      const isBest = isBestsellerDish(item);
+                      const isFav = favIds.includes(item.id);
+                      const hasHalf = supportsHalfPortion(item);
+                      const kcal = dishCaloriesEst(item);
                       return (
                         <motion.article
                           key={item.id}
                           layout
-                          className="menu-card"
+                          data-testid={`menu-dish-card-${item.id}`}
+                          className={`menu-card ${isBest ? 'is-bestseller' : ''} ${
+                            qty > 0 ? 'in-cart' : ''
+                          }`}
                           initial={{ opacity: 0, y: 12 }}
                           animate={{ opacity: 1, y: 0 }}
                           exit={{ opacity: 0, scale: 0.94 }}
@@ -1180,11 +1579,47 @@ export default function Customer({ initialTable }: { initialTable: number | null
                             delay: Math.min(index, 5) * 0.04,
                           }}
                         >
+                          {/* Top Badges & Favorite Heart Button */}
+                          <div className="menu-card-badges">
+                            <div className="menu-card-left-badges">
+                              {isBest && (
+                                <span className="menu-bestseller-pill">
+                                  <Star size={10} strokeWidth={2.6} aria-hidden="true" />
+                                  <span>Bestseller</span>
+                                </span>
+                              )}
+                              <span className="menu-cat-micro">{item.cat}</span>
+                            </div>
+
+                            <button
+                              type="button"
+                              data-testid={`fav-btn-${item.id}`}
+                              aria-label={
+                                isFav
+                                  ? `Remove ${item.name} from favorites`
+                                  : `Save ${item.name} to favorites`
+                              }
+                              aria-pressed={isFav}
+                              className={`menu-fav-btn ${isFav ? 'is-fav' : ''}`}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                toggleFavoriteDish(item.id, item.name);
+                              }}
+                            >
+                              <Heart
+                                size={13}
+                                strokeWidth={2.4}
+                                fill={isFav ? 'currentColor' : 'none'}
+                                aria-hidden="true"
+                              />
+                            </button>
+                          </div>
+
                           <button
                             type="button"
                             className="menu-card-main"
-                            onClick={() => setDetailItem(item)}
-                            aria-label={`${item.name} details dekho`}
+                            onClick={() => openDishCustomizer(item)}
+                            aria-label={`${item.name} customize aur details dekho`}
                           >
                             <DishThumb
                               img={item.img}
@@ -1197,13 +1632,32 @@ export default function Customer({ initialTable }: { initialTable: number | null
                               <div className="menu-desc">{item.desc}</div>
                               <div className="menu-meta">
                                 <span className="menu-price">{fmt(item.price)}</span>
+                                {hasHalf && (
+                                  <span className="menu-half-pill tabular-nums">
+                                    Half {fmt(halfPrice(item.price))}
+                                  </span>
+                                )}
                                 {spice && <span>· {spice}</span>}
-                                <span>· ~{item.prep} min</span>
+                                <span>· ~{item.prep}m</span>
+                              </div>
+                              <div className="menu-sub-chips">
+                                <span className="menu-micro-chip tabular-nums">~{kcal} kcal</span>
+                                <span className="menu-micro-chip">{item.section}</span>
                               </div>
                             </div>
                           </button>
 
                           <div className="menu-action">
+                            <button
+                              type="button"
+                              data-testid={`customize-btn-${item.id}`}
+                              className="menu-customize-link"
+                              onClick={() => openDishCustomizer(item)}
+                            >
+                              <SlidersHorizontal size={11} strokeWidth={2.4} aria-hidden="true" />
+                              <span>{hasHalf ? 'Half/Full & Taste' : 'Customize'}</span>
+                            </button>
+
                             <AnimatePresence mode="popLayout" initial={false}>
                               {qty === 0 ? (
                                 <motion.button
@@ -1313,10 +1767,16 @@ export default function Customer({ initialTable }: { initialTable: number | null
                                 size={30}
                                 decorative
                               />
-                              <span>
-                                {l.qty}× {item.name}
-                                {l.deal ? ' (Deal)' : ''}
-                              </span>
+                              <div style={{ display: 'flex', flexDirection: 'column' }}>
+                                <span>
+                                  {l.qty}× {formatLineTitle(l, state.menu)}
+                                </span>
+                                {l.note && (
+                                  <span style={{ fontSize: 11, color: 'var(--brown)', fontWeight: 600 }}>
+                                    {l.note}
+                                  </span>
+                                )}
+                              </div>
                             </span>
                             <strong>{fmt(linePrice(l, state.menu))}</strong>
                           </div>
@@ -1517,7 +1977,7 @@ export default function Customer({ initialTable }: { initialTable: number | null
                         </div>
                       </div>
 
-                      {/* Itemized Dish Breakdown with per-item prep times */}
+                      {/* Itemized Dish Breakdown with per-item prep times & 1-Tap Repeat */}
                       <div className="order-line-list">
                         {order.lines.map((l, idx) => {
                           const item = byId(l.itemId, state.menu);
@@ -1534,15 +1994,46 @@ export default function Customer({ initialTable }: { initialTable: number | null
                                 />
                                 <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
                                   <span style={{ fontWeight: 700 }}>
-                                    {l.qty}× {item.name}
-                                    {l.deal ? ' (Deal)' : ''}
+                                    {l.qty}× {formatLineTitle(l, state.menu)}
                                   </span>
+                                  {l.note && (
+                                    <span style={{ fontSize: 11.5, color: 'var(--brown)', fontWeight: 600 }}>
+                                      Taste: {l.note}
+                                    </span>
+                                  )}
                                   <span style={{ fontSize: 11.5, color: 'var(--mute)' }}>
                                     {item.section} · ~{item.prep} min prep
                                   </span>
                                 </div>
                               </div>
-                              <strong>{fmt(linePrice(l, state.menu))}</strong>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                                <button
+                                  type="button"
+                                  className="order-repeat-chip"
+                                  title={`Repeat ${item.name}`}
+                                  onClick={() => {
+                                    setCart((prev) => [
+                                      ...prev,
+                                      {
+                                        itemId: l.itemId,
+                                        qty: 1,
+                                        size: l.size,
+                                        ...(l.note ? { note: l.note } : {}),
+                                      },
+                                    ]);
+                                    playAnimeSfx('add', { force: true });
+                                    showSakugaToast(
+                                      `1× ${formatLineTitle(l, state.menu)} cart mein repeat ho gaya!`,
+                                      'green',
+                                      'REPEAT!'
+                                    );
+                                  }}
+                                >
+                                  <RotateCcw size={11} strokeWidth={2.4} aria-hidden="true" />
+                                  <span>+1</span>
+                                </button>
+                                <strong>{fmt(linePrice(l, state.menu))}</strong>
+                              </div>
                             </div>
                           );
                         })}
@@ -1696,8 +2187,115 @@ export default function Customer({ initialTable }: { initialTable: number | null
               exit={{ opacity: 0, y: -8 }}
               transition={{ duration: 0.18 }}
             >
-              {myOrders.length > 0 ? (
+              {myOrders.length > 0 && pendingPaymentReq ? (
+                <motion.section
+                  key="payment-pending-view"
+                  data-testid="payment-pending-card"
+                  className="g-card pay-pending-card"
+                  initial={{ opacity: 0, scale: 0.96, y: 12 }}
+                  animate={{ opacity: 1, scale: 1, y: 0 }}
+                  transition={SPRING}
+                >
+                  <div className="pay-pending-hero">
+                    <div className="pay-pending-radar" aria-hidden="true">
+                      <span className="pay-pending-ring" />
+                      <span className="pay-pending-core">
+                        <Clock size={26} strokeWidth={2.3} />
+                      </span>
+                    </div>
+                    <span className="pay-pending-badge">
+                      <Lock size={12} strokeWidth={2.5} aria-hidden="true" />
+                      <span>ADMIN APPROVAL PENDING</span>
+                    </span>
+                    <h2 className="pay-pending-title">Payment Verification Chal Raha Hai</h2>
+                    <p className="pay-pending-sub">
+                      Aapne <strong>{fmt(pendingPaymentReq.amount)}</strong> ({pendingPaymentReq.method}) submit kar diya hai. Admin check kar raha hai ki payment receive hua ya nahi — approve hote hi receipt yahin live unlock ho jayegi!
+                    </p>
+                  </div>
+
+                  <div className="pay-pending-summary">
+                    <div className="bill-row">
+                      <span>Table</span>
+                      <strong>Table {table}</strong>
+                    </div>
+                    <div className="bill-row">
+                      <span>Order ID</span>
+                      <strong>
+                        {pendingPaymentReq.orderIds.map((id) => `#${shortId(id)}`).join(', ')}
+                      </strong>
+                    </div>
+                    <div className="bill-row">
+                      <span>Payment Method</span>
+                      <strong>{pendingPaymentReq.method}</strong>
+                    </div>
+                    {pendingPaymentReq.discount > 0 && (
+                      <div className="bill-row" style={{ color: 'var(--green)' }}>
+                        <span>Promo Discount</span>
+                        <strong>-{fmt(pendingPaymentReq.discount)}</strong>
+                      </div>
+                    )}
+                    {pendingPaymentReq.tip > 0 && (
+                      <div className="bill-row">
+                        <span>Tip</span>
+                        <strong>{fmt(pendingPaymentReq.tip)}</strong>
+                      </div>
+                    )}
+                    <div className="bill-row total">
+                      <span>Submitted Amount</span>
+                      <strong>{fmt(pendingPaymentReq.amount)}</strong>
+                    </div>
+                  </div>
+
+                  <div className="pay-pending-lock-note">
+                    <ShieldCheck size={16} strokeWidth={2.3} aria-hidden="true" />
+                    <span>
+                      Jab tak Admin &ldquo;Payment Received&rdquo; approve nahi karta, receipt lock rahegi. Page khula rakho — approval live sync hoga!
+                    </span>
+                  </div>
+
+                  <div className="pay-pending-actions">
+                    <button
+                      type="button"
+                      className="chip"
+                      onClick={() => {
+                        callWaiter(table, 'Bill');
+                        showSakugaToast('Counter / Waiter ko reminder bhej diya gaya!', 'gold', 'TING!');
+                      }}
+                    >
+                      <Bell size={14} strokeWidth={2.2} aria-hidden="true" />
+                      <span>Counter ko remind karo</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="chip"
+                      onClick={() => setTab('menu')}
+                    >
+                      <span>Menu dekho</span>
+                    </button>
+                  </div>
+                </motion.section>
+              ) : myOrders.length > 0 ? (
                 <section className="g-card">
+                  {rejectedPaymentReq && (
+                    <motion.div
+                      data-testid="payment-rejected-banner"
+                      className="pay-rejected-banner"
+                      role="alert"
+                      initial={{ opacity: 0, y: -8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={SPRING}
+                    >
+                      <AlertTriangle size={17} strokeWidth={2.3} aria-hidden="true" />
+                      <div>
+                        <strong>Payment confirm nahi ho paya</strong>
+                        <p>
+                          {rejectedPaymentReq.note ||
+                            'Admin ne payment receive confirm nahi kiya. Kripya payment check karke dubara submit karein.'}
+                        </p>
+                      </div>
+                    </motion.div>
+                  )}
+
                   <div
                     style={{
                       display: 'flex',
@@ -1761,9 +2359,15 @@ export default function Customer({ initialTable }: { initialTable: number | null
                       </div>
                       <div className="bill-promo-list">
                         {activePromos.map((p) => {
-                          const calc = computePromoDiscount(myBillTotal, p);
-                          const isApplied = selectedPromoId === p.id && calc.eligible;
+                          const calc = computeVerifiedPromoDiscount(
+                            myBillTotal,
+                            p,
+                            completedPromoIds
+                          );
+                          const isApplied = selectedPromoId === p.id && calc.verified;
+                          const isVerifying = verifyingPromoId === p.id;
                           const href = promoActionHref(p);
+                          const targetLabel = promoTargetShortLabel(p);
                           return (
                             <div
                               key={p.id}
@@ -1781,45 +2385,86 @@ export default function Customer({ initialTable }: { initialTable: number | null
                                 <div className="bill-promo-min">{calc.reason}</div>
                               )}
                               <div className="bill-promo-actions">
-                                {href && (
-                                  <a
-                                    href={href}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="bill-promo-link"
+                                {isApplied ? (
+                                  <div className="bill-promo-applied-row">
+                                    <span className="bill-promo-applied-badge">
+                                      <Check size={13} strokeWidth={2.6} aria-hidden="true" />
+                                      <span>
+                                        Target Complete · Applied (-{fmt(calc.discount)})
+                                      </span>
+                                    </span>
+                                    <div className="bill-promo-applied-links">
+                                      {href && (
+                                        <a
+                                          href={href}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          className="bill-promo-link"
+                                        >
+                                          <span>{ PROMO_CTA[p.platform] }</span>
+                                          <ExternalLink size={11} strokeWidth={2.3} aria-hidden="true" />
+                                        </a>
+                                      )}
+                                      {paidParts === 0 && (
+                                        <button
+                                          type="button"
+                                          className="bill-promo-unapply"
+                                          onClick={() => setSelectedPromoId(null)}
+                                        >
+                                          Hatao
+                                        </button>
+                                      )}
+                                    </div>
+                                  </div>
+                                ) : isVerifying ? (
+                                  <div
+                                    className="bill-promo-verifying"
+                                    role="status"
+                                    aria-live="polite"
                                   >
-                                    <span>{PROMO_CTA[p.platform]}</span>
-                                    <ExternalLink size={12} strokeWidth={2.3} aria-hidden="true" />
-                                  </a>
-                                )}
-                                <button
-                                  type="button"
-                                  disabled={!calc.eligible || paidParts > 0}
-                                  className={`bill-promo-apply ${isApplied ? 'is-applied' : ''}`}
-                                  onClick={() => {
-                                    if (isApplied) {
-                                      setSelectedPromoId(null);
-                                    } else {
-                                      setSelectedPromoId(p.id);
-                                      showSakugaToast(
-                                        `${formatPromoBadge(p)} (-${fmt(calc.discount)}) apply ho gaya!`,
-                                        'green',
-                                        'SAVED!'
-                                      );
-                                    }
-                                  }}
-                                >
-                                  {isApplied ? (
-                                    <>
-                                      <Check size={12} strokeWidth={2.6} aria-hidden="true" />
-                                      <span>Applied (-{fmt(calc.discount)})</span>
-                                    </>
-                                  ) : calc.eligible ? (
-                                    `Apply (-${fmt(calc.discount)})`
+                                    <Sparkles size={13} strokeWidth={2.4} aria-hidden="true" />
+                                    <span>Target khul gaya · Offer apply ho raha hai...</span>
+                                  </div>
+                                ) : calc.eligible && paidParts === 0 ? (
+                                  href ? (
+                                    <a
+                                      href={href}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="bill-promo-target-btn"
+                                      onClick={() =>
+                                        handleTriggerPromoTarget(p, calc.potentialDiscount)
+                                      }
+                                    >
+                                      <PromoPlatformIcon platform={p.platform} size={14} />
+                                      <span>
+                                        {targetLabel} · Apply (-{fmt(calc.potentialDiscount)})
+                                      </span>
+                                      <ExternalLink
+                                        size={13}
+                                        strokeWidth={2.4}
+                                        aria-hidden="true"
+                                      />
+                                    </a>
                                   ) : (
-                                    `Min ${fmt(p.minBill)}`
-                                  )}
-                                </button>
+                                    <button
+                                      type="button"
+                                      className="bill-promo-target-btn"
+                                      onClick={() =>
+                                        handleTriggerPromoTarget(p, calc.potentialDiscount)
+                                      }
+                                    >
+                                      <PromoPlatformIcon platform={p.platform} size={14} />
+                                      <span>
+                                        {targetLabel} · Apply (-{fmt(calc.potentialDiscount)})
+                                      </span>
+                                    </button>
+                                  )
+                                ) : (
+                                  <span className="bill-promo-locked">
+                                    Min Bill {fmt(p.minBill)} par Unlock hoga
+                                  </span>
+                                )}
                               </div>
                             </div>
                           );
@@ -1907,15 +2552,31 @@ export default function Customer({ initialTable }: { initialTable: number | null
 
                   <button
                     type="button"
+                    data-testid="guest-submit-payment-btn"
                     className="btn big"
                     style={{ marginTop: 12 }}
                     onClick={handlePayShare}
                   >
-                    Pay {fmt(splitCalc.share)}
+                    <Send size={15} strokeWidth={2.3} aria-hidden="true" />
+                    <span>Pay {fmt(splitCalc.grand)} · Submit for Admin Approval</span>
                   </button>
+                  <p className="pay-gate-hint">
+                    <Lock size={12} strokeWidth={2.4} aria-hidden="true" />
+                    <span>Admin payment receive confirm karke approve karega, uske baad thermal receipt milegi.</span>
+                  </p>
                 </section>
               ) : lastPaid ? (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                <motion.div
+                  data-testid="guest-receipt-unlocked"
+                  style={{ display: 'flex', flexDirection: 'column', gap: 14 }}
+                  initial={{ opacity: 0, scale: 0.96, y: 10 }}
+                  animate={{ opacity: 1, scale: 1, y: 0 }}
+                  transition={SPRING}
+                >
+                  <div className="pay-approved-ribbon">
+                    <CheckCircle2 size={16} strokeWidth={2.5} aria-hidden="true" />
+                    <span>Admin Approved · Payment Received — Aapki Receipt Ready Hai!</span>
+                  </div>
                   <ReceiptPrinter
                     receipt={lastPaid}
                     table={table}
@@ -2003,7 +2664,7 @@ export default function Customer({ initialTable }: { initialTable: number | null
                       )}
                     </div>
                   </section>
-                </div>
+                </motion.div>
               ) : (
                 <section className="g-card empty-card">
                   <span className="empty-icon-circle" aria-hidden="true">
@@ -2099,7 +2760,7 @@ export default function Customer({ initialTable }: { initialTable: number | null
         </nav>
       </div>
 
-      {/* Item Detail Sheet */}
+      {/* Upgraded Item Detail & Customizer Sheet */}
       <AnimatePresence>
         {detailItem && (
           <motion.div
@@ -2113,7 +2774,8 @@ export default function Customer({ initialTable }: { initialTable: number | null
               role="dialog"
               aria-modal="true"
               aria-label={detailItem.name}
-              className="sheet-panel"
+              data-testid="dish-customizer-sheet"
+              className="sheet-panel dish-customizer-panel"
               initial={{ y: '100%' }}
               animate={{ y: 0 }}
               exit={{ y: '100%' }}
@@ -2122,7 +2784,10 @@ export default function Customer({ initialTable }: { initialTable: number | null
             >
               <div className="sheet-handle" />
               <div className="sheet-head">
-                <h2>{detailItem.name}</h2>
+                <div>
+                  <span className="customizer-kicker">{detailItem.cat} · {detailItem.section}</span>
+                  <h2>{detailItem.name}</h2>
+                </div>
                 <button
                   type="button"
                   className="sheet-close"
@@ -2133,42 +2798,167 @@ export default function Customer({ initialTable }: { initialTable: number | null
                 </button>
               </div>
 
-              <motion.div
-                className="item-sheet-hero"
-                initial={{ scale: 0.88, opacity: 0 }}
-                animate={{ scale: 1, opacity: 1 }}
-                transition={SPRING}
-              >
-                <DishThumb
-                  img={detailItem.img}
-                  emoji={detailItem.emoji}
-                  alt={detailItem.name}
-                  className="item-sheet-thumb"
-                />
-              </motion.div>
+              <div className="customizer-top-layout">
+                <motion.div
+                  className="item-sheet-hero"
+                  initial={{ scale: 0.88, opacity: 0 }}
+                  animate={{ scale: 1, opacity: 1 }}
+                  transition={SPRING}
+                >
+                  <DishThumb
+                    img={detailItem.img}
+                    emoji={detailItem.emoji}
+                    alt={detailItem.name}
+                    className="item-sheet-thumb"
+                  />
+                </motion.div>
 
-              <p style={{ color: 'var(--mute)', fontSize: 14.5 }}>{detailItem.desc}</p>
-
-              <div className="item-sheet-tags">
-                <span className="tag-pill tag-warm">
-                  <Clock size={12} strokeWidth={2.4} aria-hidden="true" /> Banne mein ~{detailItem.prep} min
-                </span>
-                <span className="tag-pill tag-warm">
-                  Teekha: {detailItem.spice > 0 ? spiceDots(detailItem.spice) : 'Mild'}
-                </span>
-                {detailItem.allergens.length > 0 ? (
-                  detailItem.allergens.map((a) => (
-                    <span key={a} className="tag-pill tag-red">
-                      Allergen: {a}
+                <div className="customizer-summary">
+                  <p style={{ color: 'var(--mute)', fontSize: 13.5 }}>{detailItem.desc}</p>
+                  <div className="item-sheet-tags">
+                    <span className="tag-pill tag-warm">
+                      <Clock size={12} strokeWidth={2.4} aria-hidden="true" /> ~{detailItem.prep} min
                     </span>
-                  ))
-                ) : (
-                  <span className="tag-pill tag-green">Allergens: Koi nahi</span>
-                )}
+                    <span className="tag-pill tag-warm">
+                      ~{dishCaloriesEst(detailItem)} kcal
+                    </span>
+                    <span className="tag-pill tag-warm">
+                      {detailItem.spice > 0 ? spiceDots(detailItem.spice) : 'Mild'}
+                    </span>
+                    {detailItem.allergens.length > 0 ? (
+                      detailItem.allergens.map((a) => (
+                        <span key={a} className="tag-pill tag-red">
+                          {a}
+                        </span>
+                      ))
+                    ) : (
+                      <span className="tag-pill tag-green">No Allergens</span>
+                    )}
+                  </div>
+                </div>
               </div>
 
+              {/* Portion Size Selector (Full vs Half Plate) */}
+              {supportsHalfPortion(detailItem) && (
+                <div className="customizer-group">
+                  <span className="customizer-label">Portion Size Chuno</span>
+                  <div className="portion-size-grid" role="radiogroup" aria-label="Portion size">
+                    <button
+                      type="button"
+                      data-testid="portion-size-full"
+                      className={`portion-size-card ${customSize === 'full' ? 'on' : ''}`}
+                      onClick={() => setCustomSize('full')}
+                    >
+                      <span className="portion-size-title">Full Plate</span>
+                      <span className="portion-size-sub">Regular Cafe Serving</span>
+                      <strong className="portion-size-price tabular-nums">
+                        {fmt(detailItem.price)}
+                      </strong>
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="portion-size-half"
+                      className={`portion-size-card ${customSize === 'half' ? 'on' : ''}`}
+                      onClick={() => setCustomSize('half')}
+                    >
+                      <span className="portion-size-title">Half Plate</span>
+                      <span className="portion-size-sub">Light Snack Portion</span>
+                      <strong className="portion-size-price tabular-nums">
+                        {fmt(halfPrice(detailItem.price))}
+                      </strong>
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Free Taste & Chutney Add-On Tags */}
+              <div className="customizer-group">
+                <span className="customizer-label">
+                  Taste &amp; Chutney Customization (Free)
+                </span>
+                <div className="custom-tag-grid">
+                  {customTagsForDish(detailItem).map((tag) => {
+                    const isSelected = customTags.includes(tag);
+                    return (
+                      <button
+                        key={tag}
+                        type="button"
+                        data-testid={`custom-tag-${tag}`}
+                        className={`custom-tag-chip ${isSelected ? 'on' : ''}`}
+                        onClick={() => {
+                          setCustomTags((prev) =>
+                            prev.includes(tag)
+                              ? prev.filter((t) => t !== tag)
+                              : [...prev, tag]
+                          );
+                        }}
+                      >
+                        {isSelected && <Check size={12} strokeWidth={2.6} aria-hidden="true" />}
+                        <span>{tag}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Optional Special Kitchen Instruction */}
+              <div className="customizer-group">
+                <label htmlFor="custom-chef-note" className="customizer-label">
+                  Chef ke liye khaas note (optional)
+                </label>
+                <input
+                  id="custom-chef-note"
+                  type="text"
+                  data-testid="custom-chef-note-input"
+                  className="text-input"
+                  placeholder="e.g. Bina pyaaz, extra garma-garam..."
+                  value={customNote}
+                  onChange={(e) => setCustomNote(e.target.value)}
+                />
+              </div>
+
+              {/* Smart Pairing Recommendation */}
               {(() => {
-                const qty = getQty(detailItem.id);
+                const pair = dishPairingItem(detailItem, state.menu);
+                if (!pair) return null;
+                return (
+                  <div className="smart-pairing-box" data-testid="smart-pairing-box">
+                    <div className="smart-pairing-left">
+                      <DishThumb
+                        img={pair.img}
+                        emoji={pair.emoji}
+                        alt={pair.name}
+                        className="smart-pairing-thumb"
+                        size={36}
+                      />
+                      <div>
+                        <span className="smart-pairing-kicker">PERFECT PAIRING</span>
+                        <div className="smart-pairing-name">
+                          Saath mein <strong>{pair.name}</strong> ({fmt(pair.price)})?
+                        </div>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      data-testid="smart-pairing-add-btn"
+                      className="chip on"
+                      onClick={() => {
+                        setItemQty(pair.id, getQty(pair.id) + 1);
+                        playAnimeSfx('add', { force: true });
+                        showSakugaToast(`${pair.name} saath mein add ho gaya!`, 'gold', 'PAIRED!');
+                      }}
+                    >
+                      + Add {fmt(pair.price)}
+                    </button>
+                  </div>
+                );
+              })()}
+
+              {(() => {
+                const unitPrice =
+                  supportsHalfPortion(detailItem) && customSize === 'half'
+                    ? halfPrice(detailItem.price)
+                    : detailItem.price;
                 return (
                   <div className="sheet-footer-row">
                     <div className="stepper" aria-label="Quantity">
@@ -2176,39 +2966,35 @@ export default function Customer({ initialTable }: { initialTable: number | null
                         type="button"
                         className="stepper-btn"
                         aria-label="Kam karo"
-                        onClick={() => setItemQty(detailItem.id, Math.max(0, qty - 1))}
+                        onClick={() => setCustomQty((q) => Math.max(1, q - 1))}
                       >
                         <Minus size={14} strokeWidth={2.5} aria-hidden="true" />
                       </button>
                       <motion.span
-                        key={qty}
+                        key={customQty}
                         className="stepper-qty"
                         initial={{ scale: 1.4 }}
                         animate={{ scale: 1 }}
                         transition={SPRING}
                       >
-                        {qty}
+                        {customQty}
                       </motion.span>
                       <button
                         type="button"
                         className="stepper-btn"
                         aria-label="Badhao"
-                        onClick={() => setItemQty(detailItem.id, qty + 1)}
+                        onClick={() => setCustomQty((q) => q + 1)}
                       >
                         <Plus size={14} strokeWidth={2.5} aria-hidden="true" />
                       </button>
                     </div>
                     <button
                       type="button"
+                      data-testid="customizer-submit-btn"
                       className="btn big"
-                      onClick={() => {
-                        if (qty === 0) setItemQty(detailItem.id, 1);
-                        setDetailItem(null);
-                      }}
+                      onClick={handleApplyDishCustomization}
                     >
-                      {qty === 0
-                        ? `Add · ${fmt(detailItem.price)}`
-                        : `Done · ${fmt(detailItem.price * qty)}`}
+                      Add to Order · {fmt(unitPrice * customQty)}
                     </button>
                   </div>
                 );
@@ -2263,7 +3049,7 @@ export default function Customer({ initialTable }: { initialTable: number | null
                     {cart.map((line, idx) => {
                       const item = byId(line.itemId, state.menu);
                       return (
-                        <div key={`${line.itemId}-${line.deal ? 'd' : 'r'}-${idx}`} className="cart-line">
+                        <div key={`${line.itemId}-${line.size}-${line.deal ? 'd' : 'r'}-${idx}`} className="cart-line">
                           <div className="dish-inline-label" style={{ minWidth: 0, flex: 1, gap: 10 }}>
                             <DishThumb
                               img={item.img}
@@ -2275,9 +3061,13 @@ export default function Customer({ initialTable }: { initialTable: number | null
                             />
                             <div style={{ minWidth: 0 }}>
                               <div className="cart-line-name">
-                                {item.name}
-                                {line.deal ? ' (Deal)' : ''}
+                                {formatLineTitle(line, state.menu)}
                               </div>
+                              {line.note && (
+                                <div className="cart-line-note">
+                                  {line.note}
+                                </div>
+                              )}
                               <div className="cart-line-sub tabular-nums">
                                 {fmt(linePrice(line, state.menu))} · ~{item.prep}m prep
                               </div>

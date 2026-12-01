@@ -1,12 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, MotionConfig } from 'framer-motion';
-import Landing from './pages/Landing';
-import Customer from './pages/Customer';
-import Admin from './pages/Admin';
-import Staff from './pages/Staff';
-import Kitchen from './pages/Kitchen';
-import Owner from './pages/Owner';
-import { SakugaCanvas, SakugaToastHost } from './ui';
+import { resolveRoute } from '#routes';
+import ServerSettings from './native/ServerSettings';
+import { OfflineIndicator, SakugaCanvas, SakugaToastHost } from './ui';
 import { inferSfxFromLabel, triggerSakuga } from './sakuga';
 import { classifyAnimeTouchSound, initThemeMode, playAnimeSfx } from './themeAudio';
 
@@ -78,16 +74,26 @@ export default function App() {
       const target = ev.target as Element | null;
       if (!target) return;
       const btn = target.closest(
-        'button.btn, button.add-outline-btn, button.coaster-btn, button.chip, button.chip-dark, button.cat-pill, button.cart-bar, button.stepper-btn, button.guest-qr-btn, button.coaster-qr-btn, button.quick-help-card'
+        'button.btn, button.add-outline-btn, button.coaster-btn, button.chip, button.chip-dark, button.cat-pill, button.cart-bar, button.stepper-btn, button.guest-qr-btn, button.coaster-qr-btn, button.quick-help-card, button.pay-approve-btn, button.pwa-install-btn'
       ) as HTMLButtonElement | null;
       if (!btn || btn.disabled) return;
 
       const label = (btn.textContent || btn.getAttribute('aria-label') || '').trim();
       const sfx = inferSfxFromLabel(label);
 
-      if (btn.classList.contains('btn') || btn.classList.contains('coaster-btn') || btn.classList.contains('cart-bar')) {
-        triggerSakuga(btn, 'primary', sfx);
-      } else if (btn.classList.contains('add-outline-btn') || btn.classList.contains('stepper-btn') || btn.classList.contains('quick-help-card')) {
+      if (
+        btn.classList.contains('btn') ||
+        btn.classList.contains('coaster-btn') ||
+        btn.classList.contains('cart-bar') ||
+        btn.classList.contains('pay-approve-btn') ||
+        btn.classList.contains('pwa-install-btn')
+      ) {
+        triggerSakuga(btn, 'primary', btn.classList.contains('pwa-install-btn') ? 'APK!' : sfx);
+      } else if (
+        btn.classList.contains('add-outline-btn') ||
+        btn.classList.contains('stepper-btn') ||
+        btn.classList.contains('quick-help-card')
+      ) {
         triggerSakuga(btn, 'spark', btn.classList.contains('add-outline-btn') ? 'ADD!' : sfx);
       } else if (btn.classList.contains('cat-pill')) {
         triggerSakuga(btn, 'slash');
@@ -104,45 +110,32 @@ export default function App() {
     };
   }, []);
 
-  let page;
-  let routeGroup = 'landing';
-  const tableMatch = hash.match(/^#\/t\/(\d+)/);
-  if (tableMatch) {
-    routeGroup = 'guest';
-    page = <Customer key={hash} initialTable={Number(tableMatch[1])} />;
-  } else if (hash.startsWith('#/m')) {
-    routeGroup = 'guest';
-    page = <Customer key={hash} initialTable={null} />;
-  } else if (hash.startsWith('#/admin')) {
-    routeGroup = 'admin';
-    page = <Admin />;
-  } else if (hash.startsWith('#/staff')) {
-    routeGroup = 'staff';
-    page = <Staff />;
-  } else if (hash.startsWith('#/kitchen')) {
-    routeGroup = 'kitchen';
-    page = <Kitchen />;
-  } else if (hash.startsWith('#/owner')) {
-    routeGroup = 'owner';
-    page = <Owner />;
-  } else {
-    routeGroup = 'landing';
-    page = <Landing />;
-  }
+  const { page, routeGroup } = resolveRoute(hash);
+
+  // Play silky anime page-transition whoosh whenever route switches
+  const prevRouteRef = useRef<string>(routeGroup);
+  useEffect(() => {
+    if (prevRouteRef.current !== routeGroup) {
+      prevRouteRef.current = routeGroup;
+      playAnimeSfx('whoosh', { force: true });
+    }
+  }, [routeGroup]);
 
   return (
     <MotionConfig reducedMotion="user">
       <AnimatePresence mode="wait">
         <motion.div
           key={routeGroup}
-          initial={{ opacity: 0, y: 6 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -4 }}
-          transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+          initial={{ opacity: 0, y: 10, scale: 0.992 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          exit={{ opacity: 0, y: -6, scale: 0.995 }}
+          transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
         >
           {page}
         </motion.div>
       </AnimatePresence>
+      <OfflineIndicator />
+      <ServerSettings />
       <SakugaCanvas />
       <SakugaToastHost />
     </MotionConfig>

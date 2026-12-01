@@ -25,6 +25,7 @@ import {
   type MenuItem,
   type Order,
   type PaidReceipt,
+  type PaymentRequest,
   type PromoOffer,
   type PromoPlatform,
   type State,
@@ -103,6 +104,35 @@ export type StoreAction =
       };
     }
   | {
+      type: 'submitPaymentRequest';
+      payload: {
+        requestId?: string;
+        table: number;
+        orderIds?: number[];
+        parts: number;
+        method: string;
+        tipTotal: number;
+        promoId?: string | null;
+        customerName?: string;
+        customerPhone?: string;
+      };
+    }
+  | {
+      type: 'approvePaymentRequest';
+      payload: {
+        requestId: string;
+        actor?: string;
+      };
+    }
+  | {
+      type: 'rejectPaymentRequest';
+      payload: {
+        requestId: string;
+        actor?: string;
+        note?: string;
+      };
+    }
+  | {
       type: 'addReview';
       payload: { table: number; stars: number; text: string };
     }
@@ -165,6 +195,9 @@ export function normalizeState(raw: unknown, demoFallback = true): State {
     promos: Array.isArray(parsed.promos)
       ? parsed.promos
       : DEFAULT_PROMOS.map((p) => ({ ...p })),
+    paymentRequests: Array.isArray(parsed.paymentRequests)
+      ? parsed.paymentRequests
+      : [],
     dayStart: typeof parsed.dayStart === 'number' ? parsed.dayStart : fallback.dayStart,
     billReq: parsed.billReq && typeof parsed.billReq === 'object' ? parsed.billReq : {},
     part: parsed.part && typeof parsed.part === 'object' ? parsed.part : {},
@@ -577,6 +610,221 @@ export function applyStoreAction(
       };
     }
 
+    case 'submitPaymentRequest': {
+      const {
+        requestId,
+        table,
+        orderIds,
+        parts,
+        method,
+        tipTotal,
+        promoId,
+        customerName,
+        customerPhone,
+      } = action.payload;
+
+      const tableUnpaid = tableOrders(s, table);
+      const targetOrders =
+        Array.isArray(orderIds) && orderIds.length > 0
+          ? tableUnpaid.filter((o) => orderIds.includes(o.id))
+          : tableUnpaid;
+      const unpaid = targetOrders.length > 0 ? targetOrders : tableUnpaid;
+
+      if (unpaid.length === 0) {
+        return {
+          state: s,
+          changed: false,
+          error: 'Koi unpaid order nahi mila.',
+        };
+      }
+
+      const subtotal = unpaid.reduce(
+        (sum, o) => sum + o.lines.reduce((ls, l) => ls + linePrice(l, s.menu), 0),
+        0
+      );
+      const activePromo = promoId ? s.promos.find((p) => p.id === promoId) : undefined;
+      const promoCalc = computePromoDiscount(subtotal, activePromo);
+      const discount = promoCalc.eligible ? promoCalc.discount : 0;
+      const netSubtotal = Math.max(0, subtotal - discount);
+      const safeTip = Math.max(0, Math.round(tipTotal));
+      const grand = netSubtotal + safeTip;
+
+      const firstWithCustomer = unpaid.find((o) => o.customer || o.customerPhone);
+      const id = requestId || `pay_${now.toString(36)}_${Math.floor(Math.random() * 1000)}`;
+      const existingReqs = Array.isArray(s.paymentRequests) ? s.paymentRequests : [];
+      const alreadySameId = existingReqs.find((r) => r.id === id);
+      if (alreadySameId) {
+        return { state: s, changed: false, meta: alreadySameId };
+      }
+
+      const request: PaymentRequest = {
+        id,
+        table,
+        orderIds: unpaid.map((o) => o.id),
+        subtotal,
+        discount,
+        promoId: discount > 0 && activePromo ? activePromo.id : undefined,
+        promoTitle: discount > 0 && activePromo ? activePromo.title : undefined,
+        tip: safeTip,
+        amount: grand,
+        parts: Math.max(1, Math.round(parts || 1)),
+        method: method || 'UPI',
+        customerName: customerName?.trim() || firstWithCustomer?.customer,
+        customerPhone: customerPhone?.trim() || firstWithCustomer?.customerPhone,
+        status: 'pending',
+        createdAt: now,
+      };
+
+      // Replace prior non-approved requests for this table so Admin sees one crisp pending item
+      const kept = existingReqs
+        .filter((r) => !(r.table === table && r.status !== 'approved'))
+        .slice(-39);
+
+      // Ensure no stale receipt unlocks prematurely before Admin approval
+      const nextLastPaid = { ...s.lastPaid };
+      delete nextLastPaid[table];
+
+      return {
+        state: {
+          ...s,
+          paymentRequests: [...kept, request],
+          billReq: { ...s.billReq, [table]: true },
+          lastPaid: nextLastPaid,
+        },
+        changed: true,
+        meta: request,
+      };
+    }
+
+    case 'approvePaymentRequest': {
+      const { requestId, actor = 'Admin' } = action.payload;
+      const existingReqs = Array.isArray(s.paymentRequests) ? s.paymentRequests : [];
+      const req = existingReqs.find((r) => r.id === requestId);
+      if (!req || req.status !== 'pending') {
+        return { state: s, changed: false, error: 'Pending payment request nahi mili.' };
+      }
+
+      const table = req.table;
+      const tableUnpaid = tableOrders(s, table);
+      const matchedUnpaid = tableUnpaid.filter((o) => req.orderIds.includes(o.id));
+      const unpaid = matchedUnpaid.length > 0 ? matchedUnpaid : tableUnpaid;
+
+      const unpaidIds = new Set(unpaid.map((o) => o.id));
+      const perOrderTip = unpaid.length > 0 ? Math.round(req.tip / unpaid.length) : 0;
+
+      let assigned = 0;
+      const nextOrders = s.orders.map((o) => {
+        if (!unpaidIds.has(o.id)) return o;
+        assigned += 1;
+        const tipForOrder =
+          assigned === unpaid.length
+            ? Math.max(0, req.tip - perOrderTip * (unpaid.length - 1))
+            : perOrderTip;
+        return {
+          ...o,
+          paid: true,
+          paidAt: now,
+          method: req.method,
+          tip: tipForOrder,
+        };
+      });
+
+      const nextCalls = s.calls.map((c) =>
+        c.table === table && !c.done ? { ...c, done: true } : c
+      );
+      const nextPart = { ...s.part };
+      delete nextPart[table];
+      const nextBillReq = { ...s.billReq };
+      delete nextBillReq[table];
+
+      const receiptItems = unpaid.flatMap((o) =>
+        o.lines.map((l) => ({
+          name: byId(l.itemId, s.menu).name,
+          qty: l.qty,
+          amount: linePrice(l, s.menu),
+          deal: l.deal,
+        }))
+      );
+      const receipt: PaidReceipt = {
+        total: req.subtotal,
+        discount: req.discount > 0 ? req.discount : undefined,
+        promoTitle: req.discount > 0 ? req.promoTitle : undefined,
+        tip: req.tip,
+        grand: req.amount,
+        method: req.method,
+        txnId: `TXN-${String(now).slice(-8)}`,
+        customerName: req.customerName,
+        customerPhone: req.customerPhone,
+        items: receiptItems,
+        at: now,
+      };
+
+      const earnedPoints = Math.max(1, Math.floor(req.amount / 10));
+      const nextCustomers = req.customerPhone
+        ? (s.customers || []).map((c) =>
+            c.phone === req.customerPhone
+              ? {
+                  ...c,
+                  loyaltyPoints:
+                    (typeof c.loyaltyPoints === 'number' ? c.loyaltyPoints : 0) + earnedPoints,
+                  lastVisitAt: now,
+                }
+              : c
+          )
+        : s.customers;
+
+      const updatedReq: PaymentRequest = {
+        ...req,
+        status: 'approved',
+        resolvedAt: now,
+        resolvedBy: actor,
+      };
+
+      return {
+        state: {
+          ...s,
+          orders: nextOrders,
+          calls: nextCalls,
+          customers: nextCustomers,
+          part: nextPart,
+          billReq: nextBillReq,
+          paymentRequests: existingReqs.map((r) => (r.id === req.id ? updatedReq : r)),
+          lastPaid: {
+            ...s.lastPaid,
+            [table]: receipt,
+          },
+        },
+        changed: true,
+        meta: { request: updatedReq, receipt },
+      };
+    }
+
+    case 'rejectPaymentRequest': {
+      const { requestId, actor = 'Admin', note } = action.payload;
+      const existingReqs = Array.isArray(s.paymentRequests) ? s.paymentRequests : [];
+      const req = existingReqs.find((r) => r.id === requestId);
+      if (!req || req.status !== 'pending') {
+        return { state: s, changed: false, error: 'Pending payment request nahi mili.' };
+      }
+
+      const updatedReq: PaymentRequest = {
+        ...req,
+        status: 'rejected',
+        resolvedAt: now,
+        resolvedBy: actor,
+        note: note?.trim() || 'Admin ne payment receive confirm nahi kiya. Kripya dubara verify karein.',
+      };
+
+      return {
+        state: {
+          ...s,
+          paymentRequests: existingReqs.map((r) => (r.id === req.id ? updatedReq : r)),
+        },
+        changed: true,
+        meta: updatedReq,
+      };
+    }
+
     case 'addReview': {
       return {
         state: {
@@ -805,6 +1053,7 @@ export function applyStoreAction(
           ...s,
           orders: [],
           calls: [],
+          paymentRequests: [],
           billReq: {},
           part: {},
           lastPaid: {},

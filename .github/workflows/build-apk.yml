@@ -1,0 +1,43 @@
+name: Build APKs
+
+on:
+  push:
+    branches: [apk-apps]
+  workflow_dispatch:
+    inputs:
+      server_url:
+        description: 'Backend URL, e.g. https://aapka-server.onrender.com (khaali chhod sakte ho)'
+        required: false
+        default: ''
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [admin, user]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: android-actions/setup-android@v3
+      - run: npm install --legacy-peer-deps
+      - run: npm test
+      - run: chmod +x android-${{ matrix.app }}/gradlew
+      - run: npm run apk:${{ matrix.app }}
+        env:
+          VITE_API_URL: ${{ inputs.server_url || vars.SERVER_URL }}
+          VITE_PUBLIC_URL: ${{ vars.WEBSITE_URL }}
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: panda-momo-${{ matrix.app }}-apk
+          path: android-${{ matrix.app }}/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error

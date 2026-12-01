@@ -1,17 +1,21 @@
-import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { createPortal } from 'react-dom';
 import { animate, AnimatePresence, motion } from 'framer-motion';
 import {
   Check,
   Code2,
   Copy,
+  Download,
   ExternalLink,
   Github,
   Instagram,
   MessageCircle,
   Moon,
+  Smartphone,
   Sun,
   Volume2,
   VolumeX,
+  WifiOff,
   X,
 } from 'lucide-react';
 import {
@@ -31,6 +35,13 @@ import {
   useAnimeSfxEnabled,
   useThemeMode,
 } from './themeAudio';
+import {
+  buildPwaInstallUrl,
+  getApkInstallSteps,
+  useOnlineStatus,
+  usePWAInstall,
+} from './pwaInstall';
+import { FoodQr } from './components/FoodQr';
 
 export const SPRING = { type: 'spring' as const, stiffness: 380, damping: 32 };
 export const SAKUGA_SPRING = { type: 'spring' as const, stiffness: 520, damping: 20, mass: 0.7 };
@@ -561,7 +572,261 @@ export function ConfirmDialog({
   );
 }
 
-/** Compact Normal/Dark mode + Anime Touch SFX toggle controls. */
+/** Glassmorphic In-App APK / PWA Install Button + Modal Guide. */
+export function PWAInstallButton({
+  compact = false,
+  variant = 'pill',
+  label,
+}: {
+  compact?: boolean;
+  variant?: 'pill' | 'hero';
+  label?: string;
+}) {
+  const { isInstallable, isInstalled, platform, triggerNativeInstall } = usePWAInstall();
+  const [open, setOpen] = useState(false);
+  const [activeTab, setActiveTab] = useState<'android' | 'ios' | 'desktop'>(() =>
+    platform === 'ios' ? 'ios' : 'android'
+  );
+  const [copiedUrl, setCopiedUrl] = useState(false);
+
+  const installUrl = useMemo(() => {
+    if (typeof window === 'undefined') {
+      return 'https://ais-pre-mx3wpdl5uysyzskef2slxy-429441342401.asia-southeast1.run.app/';
+    }
+    return buildPwaInstallUrl(window.location.origin, window.location.pathname);
+  }, []);
+
+  // Automatically hide button when running as an installed standalone APK / PWA
+  if (isInstalled) {
+    return null;
+  }
+
+  const steps = getApkInstallSteps(activeTab);
+
+  async function handleInstallClick() {
+    if (isInstallable) {
+      const accepted = await triggerNativeInstall();
+      if (accepted) {
+        playAnimeSfx('fanfare', { force: true });
+        showSakugaToast('Panda Momo APK / App install ho gaya!', 'green', 'INSTALLED!');
+        return;
+      }
+    }
+    setOpen(true);
+    playAnimeSfx('popOpen', { force: true });
+  }
+
+  function closeModal() {
+    setOpen(false);
+    playAnimeSfx('popClose', { force: true });
+  }
+
+  async function handleCopyInstallUrl() {
+    try {
+      await navigator.clipboard.writeText(installUrl);
+    } catch {
+      // Fallback ignored
+    }
+    setCopiedUrl(true);
+    playAnimeSfx('confirm', { force: true });
+    showSakugaToast('App Install Link copy ho gaya!', 'green', 'APK LINK!');
+    window.setTimeout(() => setCopiedUrl(false), 2200);
+  }
+
+  const pwaBuilderUrl = `https://www.pwabuilder.com/reportcard?site=${encodeURIComponent(installUrl)}`;
+
+  return (
+    <>
+      <button
+        type="button"
+        className={
+          variant === 'hero'
+            ? 'chip landing-cta-secondary pwa-install-btn pwa-install-hero'
+            : `pwa-install-btn ${compact ? 'is-compact' : ''}`
+        }
+        data-testid={variant === 'hero' ? 'pwa-install-hero-btn' : 'pwa-install-btn'}
+        aria-label="Install Panda Momo APK App"
+        title="Panda Momo Android APK / Mobile App Install Karo"
+        onClick={handleInstallClick}
+      >
+        <Smartphone size={variant === 'hero' ? 15 : compact ? 13 : 14} strokeWidth={2.3} aria-hidden="true" />
+        {!compact && <span>{label || (variant === 'hero' ? 'Install APK / App' : 'APK')}</span>}
+      </button>
+
+      {typeof document !== 'undefined' &&
+        createPortal(
+          <AnimatePresence>
+            {open && (
+              <motion.div
+                className="modal-backdrop apk-modal-backdrop"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                onClick={closeModal}
+              >
+                <motion.div
+                  role="dialog"
+                  aria-modal="true"
+                  aria-labelledby="apk-modal-title"
+                  data-testid="apk-install-modal"
+                  className="apk-modal glass-surface"
+                  initial={{ scale: 0.88, opacity: 0, y: 16 }}
+                  animate={{ scale: 1, opacity: 1, y: 0 }}
+                  exit={{ scale: 0.88, opacity: 0, y: 16 }}
+                  transition={SAKUGA_SPRING}
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <div className="apk-modal-head">
+                    <div className="apk-modal-brand">
+                      <Logo size={38} />
+                      <div>
+                        <span className="apk-modal-kicker">ANDROID WEBAPK · IOS · PWA</span>
+                        <h3 id="apk-modal-title" className="apk-modal-title">
+                          Install Panda Momo APK
+                        </h3>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      className="sheet-close dev-close-mini"
+                      aria-label="APK installer band karo"
+                      onClick={closeModal}
+                    >
+                      <X size={15} strokeWidth={2.5} aria-hidden="true" />
+                    </button>
+                  </div>
+
+                  <div className="apk-platform-tabs" role="tablist" aria-label="Install platform">
+                    {(
+                      [
+                        { id: 'android', label: 'Android APK' },
+                        { id: 'ios', label: 'iPhone / iOS' },
+                        { id: 'desktop', label: 'QR & .APK File' },
+                      ] as Array<{ id: 'android' | 'ios' | 'desktop'; label: string }>
+                    ).map((tab) => (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={activeTab === tab.id}
+                        className={`apk-tab-btn ${activeTab === tab.id ? 'on' : ''}`}
+                        onClick={() => {
+                          setActiveTab(tab.id);
+                          playAnimeSfx('tab');
+                        }}
+                      >
+                        {tab.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="apk-modal-body">
+                    <div className="apk-qr-column">
+                      <div className="apk-qr-plate">
+                        <FoodQr
+                          value={installUrl}
+                          size={146}
+                          label="Scan to Install Panda Momo Mobile App"
+                        />
+                      </div>
+                      <span className="apk-qr-caption">
+                        Phone camera se scan karke direct mobile app kholo
+                      </span>
+                    </div>
+
+                    <div className="apk-steps-column">
+                      {isInstallable && (
+                        <button
+                          type="button"
+                          className="btn big apk-direct-btn"
+                          onClick={async () => {
+                            const ok = await triggerNativeInstall();
+                            if (ok) {
+                              playAnimeSfx('fanfare', { force: true });
+                              showSakugaToast('Panda Momo APK install ho gaya!', 'green', 'APK READY!');
+                              setOpen(false);
+                            }
+                          }}
+                        >
+                          <Download size={16} strokeWidth={2.4} aria-hidden="true" />
+                          <span>1-Tap Direct Install App</span>
+                        </button>
+                      )}
+
+                      <ol className="apk-steps-list">
+                        {steps.map((st) => (
+                          <li key={st.num} className="apk-step-item">
+                            <span className="apk-step-num tabular-nums">{st.num}</span>
+                            <div>
+                              <strong className="apk-step-title">{st.title}</strong>
+                              <p className="apk-step-detail">{st.detail}</p>
+                            </div>
+                          </li>
+                        ))}
+                      </ol>
+                    </div>
+                  </div>
+
+                  <div className="apk-modal-foot">
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      data-testid="apk-copy-link-btn"
+                      onClick={handleCopyInstallUrl}
+                    >
+                      {copiedUrl ? (
+                        <>
+                          <Check size={14} strokeWidth={2.5} aria-hidden="true" />
+                          <span>App Link Copied</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy size={14} strokeWidth={2.3} aria-hidden="true" />
+                          <span>Copy App Install Link</span>
+                        </>
+                      )}
+                    </button>
+
+                    <a
+                      href={pwaBuilderUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="chip apk-builder-link"
+                    >
+                      <Download size={14} strokeWidth={2.3} aria-hidden="true" />
+                      <span>Build .APK Package</span>
+                      <ExternalLink size={12} strokeWidth={2.3} aria-hidden="true" />
+                    </a>
+                  </div>
+                </motion.div>
+              </motion.div>
+            )}
+          </AnimatePresence>,
+          document.body
+        )}
+    </>
+  );
+}
+
+/** Non-intrusive Glassmorphic Offline Mode indicator banner. */
+export function OfflineIndicator() {
+  const isOnline = useOnlineStatus();
+  if (isOnline) return null;
+
+  return (
+    <div
+      className="pwa-offline-pill glass-surface noprint"
+      role="status"
+      aria-live="polite"
+      data-testid="pwa-offline-indicator"
+    >
+      <WifiOff size={14} strokeWidth={2.4} aria-hidden="true" />
+      <span>Offline Mode — Cached menu &amp; data active</span>
+    </div>
+  );
+}
+
+/** Compact Normal/Dark mode + Anime Touch SFX + APK Install controls. */
 export function ThemeAndSoundControls({
   compact = false,
   className = '',
@@ -575,6 +840,8 @@ export function ThemeAndSoundControls({
 
   return (
     <div className={`mode-controls ${compact ? 'is-compact' : ''} ${className}`.trim()}>
+      <PWAInstallButton compact={compact} />
+
       <button
         type="button"
         className={`theme-mode-btn ${isDark ? 'is-dark' : 'is-normal'}`}
@@ -683,6 +950,16 @@ export function DeveloperContactButton({
     },
   ];
 
+  function openModal() {
+    setOpen(true);
+    playAnimeSfx('popOpen', { force: true });
+  }
+
+  function closeModal() {
+    setOpen(false);
+    playAnimeSfx('popClose', { force: true });
+  }
+
   return (
     <>
       <button
@@ -694,89 +971,93 @@ export function DeveloperContactButton({
         ]
           .filter(Boolean)
           .join(' ')}
-        onClick={() => setOpen(true)}
+        onClick={openModal}
       >
         <Code2 size={14} strokeWidth={2.2} aria-hidden="true" />
         <span>Contact Developer</span>
       </button>
 
-      <AnimatePresence>
-        {open && (
-          <motion.div
-            className="modal-backdrop dev-modal-backdrop"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={() => setOpen(false)}
-          >
-            <motion.div
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="dev-modal-title"
-              data-testid="dev-compact-modal"
-              className={`dev-modal dev-modal-compact ${dark ? 'dark' : ''}`}
-              initial={{ scale: 0.86, opacity: 0, y: 12 }}
-              animate={{ scale: 1, opacity: 1, y: 0 }}
-              exit={{ scale: 0.86, opacity: 0, y: 12 }}
-              transition={SAKUGA_SPRING}
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="dev-modal-head">
-                <div style={{ minWidth: 0 }}>
-                  <span className="dev-badge">DEVELOPER</span>
-                  <h3 id="dev-modal-title" className="dev-modal-title">
-                    xarvind07
-                  </h3>
-                </div>
-                <button
-                  type="button"
-                  className={dark ? 'btn-ghost-dark dev-close-mini' : 'sheet-close dev-close-mini'}
-                  aria-label="Developer info band karo"
-                  onClick={() => setOpen(false)}
+      {typeof document !== 'undefined' &&
+        createPortal(
+          <AnimatePresence>
+            {open && (
+              <motion.div
+                className="modal-backdrop dev-modal-backdrop"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                onClick={closeModal}
+              >
+                <motion.div
+                  role="dialog"
+                  aria-modal="true"
+                  aria-labelledby="dev-modal-title"
+                  data-testid="dev-compact-modal"
+                  className={`dev-modal dev-modal-compact ${dark ? 'dark' : ''}`}
+                  initial={{ scale: 0.86, opacity: 0, y: 12 }}
+                  animate={{ scale: 1, opacity: 1, y: 0 }}
+                  exit={{ scale: 0.86, opacity: 0, y: 12 }}
+                  transition={SAKUGA_SPRING}
+                  onClick={(e) => e.stopPropagation()}
                 >
-                  <X size={14} strokeWidth={2.5} aria-hidden="true" />
-                </button>
-              </div>
-
-              <div className="dev-info-list">
-                {rows.map(({ key, Icon, label, value, copyVal, href, accent }) => (
-                  <div key={key} className="dev-info-row">
-                    <div className="dev-info-meta">
-                      <span className="dev-info-icon" aria-hidden="true">
-                        <Icon size={13} strokeWidth={2.2} />
-                      </span>
-                      <strong className="dev-info-val">{value}</strong>
+                  <div className="dev-modal-head">
+                    <div style={{ minWidth: 0 }}>
+                      <span className="dev-badge">DEVELOPER</span>
+                      <h3 id="dev-modal-title" className="dev-modal-title">
+                        xarvind07
+                      </h3>
                     </div>
-                    <div className="dev-info-actions">
-                      <button
-                        type="button"
-                        className="dev-mini-btn"
-                        aria-label={`Copy ${label}`}
-                        onClick={() => handleCopy(copyVal, key, label)}
-                      >
-                        {copiedKey === key ? (
-                          <Check size={12} strokeWidth={2.6} aria-hidden="true" />
-                        ) : (
-                          <Copy size={12} strokeWidth={2.2} aria-hidden="true" />
-                        )}
-                      </button>
-                      <a
-                        href={href}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className={`dev-mini-link ${accent || ''}`}
-                        aria-label={`Open ${label}`}
-                      >
-                        <ExternalLink size={12} strokeWidth={2.3} aria-hidden="true" />
-                      </a>
-                    </div>
+                    <button
+                      type="button"
+                      className={dark ? 'btn-ghost-dark dev-close-mini' : 'sheet-close dev-close-mini'}
+                      aria-label="Developer info band karo"
+                      onClick={closeModal}
+                    >
+                      <X size={14} strokeWidth={2.5} aria-hidden="true" />
+                    </button>
                   </div>
-                ))}
-              </div>
-            </motion.div>
-          </motion.div>
+
+                  <div className="dev-info-list">
+                    {rows.map(({ key, Icon, label, value, copyVal, href, accent }) => (
+                      <div key={key} className="dev-info-row">
+                        <div className="dev-info-meta">
+                          <span className="dev-info-icon" aria-hidden="true">
+                            <Icon size={13} strokeWidth={2.2} />
+                          </span>
+                          <strong className="dev-info-val">{value}</strong>
+                        </div>
+                        <div className="dev-info-actions">
+                          <button
+                            type="button"
+                            className="dev-mini-btn"
+                            aria-label={`Copy ${label}`}
+                            onClick={() => handleCopy(copyVal, key, label)}
+                          >
+                            {copiedKey === key ? (
+                              <Check size={12} strokeWidth={2.6} aria-hidden="true" />
+                            ) : (
+                              <Copy size={12} strokeWidth={2.2} aria-hidden="true" />
+                            )}
+                          </button>
+                          <a
+                            href={href}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className={`dev-mini-link ${accent || ''}`}
+                            aria-label={`Open ${label}`}
+                          >
+                            <ExternalLink size={12} strokeWidth={2.3} aria-hidden="true" />
+                          </a>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </motion.div>
+              </motion.div>
+            )}
+          </AnimatePresence>,
+          document.body
         )}
-      </AnimatePresence>
     </>
   );
 }

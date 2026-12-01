@@ -6,11 +6,18 @@ import {
   BellOff,
   BellRing,
   Check,
+  Clock,
+  Coffee,
+  Flame,
+  LayoutGrid,
+  Map as MapIcon,
   MessageCircle,
   Minus,
   Plus,
   Search,
+  Sparkles,
   Trash2,
+  Users,
   UtensilsCrossed,
   X,
 } from 'lucide-react';
@@ -62,6 +69,16 @@ import {
   type StaffAlertToastItem,
 } from '../staffAlerts';
 import { showSakugaToast } from '../sakuga';
+import {
+  assignTableZoneAndLayout,
+  classifyTableFloorState,
+  computeFloorSummary,
+  matchesFloorFilter,
+  type FloorFilterBucket,
+  type FloorStatusTokenMeta,
+  type FloorZoneId,
+  type TableSpatialLayout,
+} from '../floorMap';
 import { ConfirmDialog, DishThumb, SPRING } from '../ui';
 import Nav from './Nav';
 
@@ -82,7 +99,9 @@ export default function Staff() {
   const tableNums = useMemo(() => tableNumsOf(state), [state]);
   const [selectedTable, setSelectedTable] = useState<number>(() => tableNums[0] ?? 1);
   const [draft, setDraft] = useState<Line[]>([]);
-  const [floorFilter, setFloorFilter] = useState<'all' | 'help' | 'free' | 'active'>('all');
+  const [floorFilter, setFloorFilter] = useState<FloorFilterBucket>('all');
+  const [floorViewMode, setFloorViewMode] = useState<'map' | 'grid'>('map');
+  const [zoneFilter, setZoneFilter] = useState<'all' | FloorZoneId>('all');
   const [menuSearch, setMenuSearch] = useState('');
   const [menuCat, setMenuCat] = useState<string>('ALL');
 
@@ -278,28 +297,59 @@ export default function Staff() {
     });
   }, [availMenu, menuCat, menuSearch]);
 
-  const floorCounts = useMemo(() => {
-    let help = 0;
-    let free = 0;
-    let active = 0;
-    for (const t of tableNums) {
+  const tableFloorMapData = useMemo(() => {
+    const layouts = assignTableZoneAndLayout(tableNums);
+    const pendingPayTables = new Set(
+      (state.paymentRequests ?? [])
+        .filter((pr) => pr.status === 'pending')
+        .map((pr) => pr.table)
+    );
+    return layouts.map((layout) => {
+      const t = layout.num;
       const st = tableStatus(state, t);
-      if (st === 'help') help += 1;
-      if (st === 'free') free += 1;
-      else active += 1;
-    }
-    return { all: tableNums.length, help, free, active };
-  }, [tableNums, state]);
-
-  const visibleTableNums = useMemo(() => {
-    if (floorFilter === 'all') return tableNums;
-    return tableNums.filter((t) => {
-      const st = tableStatus(state, t);
-      if (floorFilter === 'help') return st === 'help';
-      if (floorFilter === 'free') return st === 'free';
-      return st !== 'free';
+      const tOrders = tableOrders(state, t);
+      const hasReadyOrder = tOrders.some((o) => o.status === 'ready');
+      const tCalls = activeCallsByTable.get(t) ?? [];
+      const meta = classifyTableFloorState(st, {
+        hasPendingPayment: pendingPayTables.has(t),
+        hasReadyOrder,
+        openCallKinds: tCalls.map((c) => normalizeHelpKind(c.kind)),
+      });
+      return {
+        num: t,
+        layout,
+        st,
+        meta,
+        bill: tableBill(state, t),
+        orders: tOrders,
+        calls: tCalls,
+        hasReadyOrder,
+        hasPendingPayment: pendingPayTables.has(t),
+      };
     });
-  }, [tableNums, floorFilter, state]);
+  }, [tableNums, state, activeCallsByTable]);
+
+  const floorSummary = useMemo(
+    () => computeFloorSummary(tableFloorMapData.map((d) => d.meta)),
+    [tableFloorMapData]
+  );
+
+  const visibleTableNodes = useMemo(() => {
+    return tableFloorMapData.filter((node) => {
+      if (zoneFilter !== 'all' && node.layout.zone !== zoneFilter) return false;
+      return matchesFloorFilter(node.meta, floorFilter);
+    });
+  }, [tableFloorMapData, zoneFilter, floorFilter]);
+
+  const visibleTableNums = useMemo(
+    () => visibleTableNodes.map((n) => n.num),
+    [visibleTableNodes]
+  );
+
+  const selectedTableNode = useMemo(
+    () => tableFloorMapData.find((n) => n.num === activeTable) ?? tableFloorMapData[0] ?? null,
+    [tableFloorMapData, activeTable]
+  );
 
   const selOrders = useMemo(
     () => tableOrders(state, activeTable),
@@ -574,35 +624,59 @@ export default function Staff() {
         <div className="two-col">
           {/* Left: Dynamic table grid + WhatsApp/Delivery panel */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <section className="d-card" aria-label="Tables floor map">
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: 10,
-                  marginBottom: 12,
-                  flexWrap: 'wrap',
-                }}
-              >
-                <h2 style={{ fontSize: 20 }}>Tables ({tableNums.length})</h2>
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  onClick={handleOpenAddTable}
-                >
-                  {showAddTable ? (
-                    <>
-                      <X size={14} strokeWidth={2.4} aria-hidden="true" />
-                      <span>Close</span>
-                    </>
-                  ) : (
-                    <>
-                      <Plus size={14} strokeWidth={2.4} aria-hidden="true" />
-                      <span>Table</span>
-                    </>
-                  )}
-                </button>
+            <section className="d-card floor-map-section" aria-label="Interactive Floor Map">
+              <div className="floor-map-header">
+                <div>
+                  <span className="floor-map-kicker">LIVE SPATIAL TELEMETRY · INDEX.CSS TOKENS</span>
+                  <h2 style={{ fontSize: 20 }}>
+                    Interactive Café Floor Map ({tableNums.length} Tables)
+                  </h2>
+                </div>
+
+                <div className="floor-map-header-actions">
+                  <div
+                    className="floor-view-switcher"
+                    role="group"
+                    aria-label="Floor view mode"
+                  >
+                    <button
+                      type="button"
+                      data-testid="floor-view-map-btn"
+                      className={`floor-view-btn ${floorViewMode === 'map' ? 'on' : ''}`}
+                      onClick={() => setFloorViewMode('map')}
+                    >
+                      <MapIcon size={14} strokeWidth={2.3} aria-hidden="true" />
+                      <span>Floor Map</span>
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="floor-view-grid-btn"
+                      className={`floor-view-btn ${floorViewMode === 'grid' ? 'on' : ''}`}
+                      onClick={() => setFloorViewMode('grid')}
+                    >
+                      <LayoutGrid size={14} strokeWidth={2.3} aria-hidden="true" />
+                      <span>Compact Grid</span>
+                    </button>
+                  </div>
+
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={handleOpenAddTable}
+                  >
+                    {showAddTable ? (
+                      <>
+                        <X size={14} strokeWidth={2.4} aria-hidden="true" />
+                        <span>Close</span>
+                      </>
+                    ) : (
+                      <>
+                        <Plus size={14} strokeWidth={2.4} aria-hidden="true" />
+                        <span>Table</span>
+                      </>
+                    )}
+                  </button>
+                </div>
               </div>
 
               {showAddTable && (
@@ -668,48 +742,425 @@ export default function Staff() {
                 </form>
               )}
 
-              <div className="crm-seg-group" role="tablist" aria-label="Floor status filter" style={{ marginBottom: 12 }}>
+              {/* High-Level Color-Coded Status Filter Bar (Free, Busy, Waiting, Help) */}
+              <div
+                className="floor-status-filter-bar"
+                role="tablist"
+                aria-label="Floor status filter"
+              >
                 {(
                   [
-                    { id: 'all', label: 'All', count: floorCounts.all },
-                    { id: 'free', label: 'Khali', count: floorCounts.free },
-                    { id: 'active', label: 'Active', count: floorCounts.active },
-                    { id: 'help', label: 'Help', count: floorCounts.help },
+                    {
+                      id: 'all',
+                      label: 'All Tables',
+                      count: floorSummary.total,
+                      dotVar: 'var(--gold)',
+                    },
+                    {
+                      id: 'free',
+                      label: 'Free · Khali',
+                      count: floorSummary.free,
+                      dotVar: 'var(--st-eating)',
+                    },
+                    {
+                      id: 'busy',
+                      label: 'Busy · Dining',
+                      count: floorSummary.busy,
+                      dotVar: 'var(--st-eating)',
+                    },
+                    {
+                      id: 'waiting',
+                      label: 'Waiting (Order/Bill)',
+                      count: floorSummary.waiting,
+                      dotVar: 'var(--st-cooking)',
+                    },
+                    {
+                      id: 'help',
+                      label: 'Help Call',
+                      count: floorSummary.help,
+                      dotVar: 'var(--st-help)',
+                    },
                   ] as const
                 ).map((f) => (
                   <button
                     key={f.id}
                     type="button"
                     role="tab"
+                    data-testid={`floor-filter-${f.id}`}
                     aria-selected={floorFilter === f.id}
-                    className={`crm-seg-btn ${floorFilter === f.id ? 'on' : ''} ${
-                      f.id === 'help' && f.count > 0 ? 'has-flash-alert' : ''
-                    }`}
+                    className={`floor-status-pill is-${f.id} ${
+                      floorFilter === f.id ? 'on' : ''
+                    } ${f.id === 'help' && f.count > 0 ? 'has-flash-alert' : ''}`}
                     onClick={() => setFloorFilter(f.id)}
                   >
-                    {f.id === 'help' && f.count > 0 && (
-                      <span className="staff-seg-flash-dot" aria-hidden="true" />
-                    )}
+                    <span
+                      className="floor-status-dot"
+                      style={{ background: f.dotVar }}
+                      aria-hidden="true"
+                    />
                     <span>{f.label}</span>
-                    <span className="crm-seg-cnt tabular-nums">{f.count}</span>
+                    <span className="floor-status-cnt tabular-nums">{f.count}</span>
                   </button>
                 ))}
               </div>
 
-              {visibleTableNums.length === 0 ? (
-                <p className="dark-sub" style={{ padding: '18px 4px', textAlign: 'center' }}>
-                  Is filter mein abhi koi table nahi hai.
-                </p>
+              {/* Granular CSS Status Token Key Bar (directly bound to index.css :root tokens) */}
+              <div className="floor-token-legend" aria-label="Status color token legend">
+                <span className="floor-token-item">
+                  <i className="floor-token-swatch is-free" style={{ borderColor: 'var(--st-eating)' }} />
+                  <span>Free (Khali)</span>
+                </span>
+                <span className="floor-token-item">
+                  <i className="floor-token-swatch" style={{ background: 'var(--st-eating)' }} />
+                  <span>Busy · Eating</span>
+                </span>
+                <span className="floor-token-item">
+                  <i className="floor-token-swatch" style={{ background: 'var(--st-ordering)' }} />
+                  <span>Waiting · Ordering</span>
+                </span>
+                <span className="floor-token-item">
+                  <i className="floor-token-swatch" style={{ background: 'var(--st-cooking)' }} />
+                  <span>Waiting · Cooking</span>
+                </span>
+                <span className="floor-token-item">
+                  <i className="floor-token-swatch" style={{ background: 'var(--st-bill)' }} />
+                  <span>Waiting · Bill</span>
+                </span>
+                <span className="floor-token-item">
+                  <i className="floor-token-swatch is-pulse" style={{ background: 'var(--st-help)' }} />
+                  <span>Waiting · Help Call</span>
+                </span>
+              </div>
+
+              {/* Architectural Zone Filter Bar */}
+              <div className="floor-zone-tabs" role="group" aria-label="Café zone filter">
+                {(
+                  [
+                    { id: 'all', label: 'All Zones' },
+                    { id: 'window', label: 'Window Bay' },
+                    { id: 'hall', label: 'Main Dining Hall' },
+                    { id: 'patio', label: 'Kulhad Chai Patio' },
+                  ] as const
+                ).map((z) => (
+                  <button
+                    key={z.id}
+                    type="button"
+                    data-testid={`floor-zone-${z.id}`}
+                    className={`floor-zone-chip ${zoneFilter === z.id ? 'on' : ''}`}
+                    onClick={() => setZoneFilter(z.id)}
+                  >
+                    {z.label}
+                  </button>
+                ))}
+              </div>
+
+              {visibleTableNodes.length === 0 ? (
+                <div className="floor-empty-box">
+                  <p className="dark-sub">
+                    Is status ya zone filter mein abhi koi table nahi hai.
+                  </p>
+                  <button
+                    type="button"
+                    className="chip-dark"
+                    onClick={() => {
+                      setFloorFilter('all');
+                      setZoneFilter('all');
+                    }}
+                  >
+                    Show All Tables
+                  </button>
+                </div>
+              ) : floorViewMode === 'map' ? (
+                <div
+                  className="floor-map-canvas"
+                  data-testid="staff-floor-map-canvas"
+                >
+                  {/* Top Architectural Landmarks (Entrance, Momo Steamer Pass, Kulhad Chai Bar) */}
+                  <div className="floor-landmarks-row" aria-hidden="true">
+                    <div className="floor-landmark">
+                      <Sparkles size={13} strokeWidth={2.3} />
+                      <span>Entrance &amp; QR Check-In</span>
+                    </div>
+                    <div className="floor-landmark is-kitchen">
+                      <Flame size={13} strokeWidth={2.3} />
+                      <span>Momo Steamer &amp; Kitchen Pass</span>
+                    </div>
+                    <div className="floor-landmark is-chai">
+                      <Coffee size={13} strokeWidth={2.3} />
+                      <span>Kulhad Chai Bar &amp; Cashier</span>
+                    </div>
+                  </div>
+
+                  {/* Spatial Zones Grid */}
+                  <div className="floor-zones-grid">
+                    {(
+                      [
+                        {
+                          id: 'window' as const,
+                          title: 'Window Bay',
+                          sub: 'Street-Facing Glass & Natural Light',
+                        },
+                        {
+                          id: 'hall' as const,
+                          title: 'Main Dining Hall',
+                          sub: 'Center Momo & Family Booths',
+                        },
+                        {
+                          id: 'patio' as const,
+                          title: 'Kulhad Chai Patio',
+                          sub: 'Breezy Adda & Steamer Deck',
+                        },
+                      ] as const
+                    )
+                      .filter((z) => zoneFilter === 'all' || zoneFilter === z.id)
+                      .map((zone) => {
+                        const zoneNodes = visibleTableNodes.filter(
+                          (n) => n.layout.zone === zone.id
+                        );
+                        if (zoneNodes.length === 0) return null;
+                        return (
+                          <div
+                            key={zone.id}
+                            data-testid={`floor-zone-box-${zone.id}`}
+                            className={`floor-zone-box is-${zone.id}`}
+                          >
+                            <div className="floor-zone-head">
+                              <div>
+                                <div className="floor-zone-title">{zone.title}</div>
+                                <div className="floor-zone-sub">{zone.sub}</div>
+                              </div>
+                              <span className="floor-zone-count tabular-nums">
+                                {zoneNodes.length} {zoneNodes.length === 1 ? 'Table' : 'Tables'}
+                              </span>
+                            </div>
+
+                            <div className="floor-zone-tables">
+                              {zoneNodes.map((node) => {
+                                const {
+                                  num: t,
+                                  st,
+                                  meta,
+                                  layout,
+                                  bill,
+                                  orders: tOrders,
+                                  calls: tCalls,
+                                  hasReadyOrder,
+                                } = node;
+                                const guestName = tOrders.find((o) => o.customer)?.customer;
+                                const oldestAt = tOrders[0]?.createdAt;
+                                const isSel = activeTable === t;
+                                const isCalling = tCalls.length > 0;
+                                const waiterCall = tCalls.find((c) =>
+                                  isExplicitWaiterCall(c.kind)
+                                );
+                                const callBadgeText = waiterCall
+                                  ? 'CALL WAITER'
+                                  : isCalling
+                                  ? normalizeHelpKind(tCalls[0].kind).toUpperCase()
+                                  : meta.bucketLabel;
+
+                                const topChairs = Math.ceil(layout.seats / 2);
+                                const bottomChairs = Math.floor(layout.seats / 2);
+
+                                return (
+                                  <motion.button
+                                    key={t}
+                                    layout
+                                    type="button"
+                                    data-testid={`staff-table-tile-${t}`}
+                                    data-table={t}
+                                    data-floor-bucket={meta.bucket}
+                                    data-floor-status={st}
+                                    data-status-token={meta.tokenVar}
+                                    data-calling={isCalling ? 'true' : 'false'}
+                                    style={
+                                      {
+                                        '--table-token': meta.tokenVar,
+                                        '--table-token-bg': meta.bgTokenVar,
+                                      } as React.CSSProperties
+                                    }
+                                    className={`floor-table-node is-bucket-${meta.bucket} is-st-${st} is-shape-${layout.shape} ${
+                                      isSel ? 'selected' : ''
+                                    } ${isCalling ? 'table-tile-flashing' : ''} ${
+                                      waiterCall ? 'is-waiter-call' : ''
+                                    }`}
+                                    whileHover={{ y: -3 }}
+                                    whileTap={{ scale: 0.96 }}
+                                    transition={SPRING}
+                                    onClick={() => {
+                                      setSelectedTable(t);
+                                      setDraft([]);
+                                    }}
+                                    aria-pressed={isSel}
+                                    aria-label={`Table ${t} (${meta.bucketLabel}) — ${meta.statusHeadline}`}
+                                  >
+                                    {/* Top Chairs */}
+                                    <div className="floor-chair-row is-top" aria-hidden="true">
+                                      {Array.from({ length: topChairs }).map((_, idx) => (
+                                        <span
+                                          key={`tc-${idx}`}
+                                          className={`floor-chair ${
+                                            meta.bucket !== 'free' ? 'is-occupied' : ''
+                                          }`}
+                                        />
+                                      ))}
+                                    </div>
+
+                                    {/* Tabletop Surface */}
+                                    <div className="floor-tabletop">
+                                      <div className="floor-tabletop-top">
+                                        <div className="floor-table-id-group">
+                                          <span className="floor-table-num tabular-nums">
+                                            T{t}
+                                          </span>
+                                          <span className="floor-table-seats tabular-nums">
+                                            <Users size={10} strokeWidth={2.4} aria-hidden="true" />
+                                            {layout.seats}
+                                          </span>
+                                        </div>
+
+                                        {isCalling ? (
+                                          <span
+                                            className="table-tile-flash-beacon"
+                                            aria-hidden="true"
+                                            title="Call Waiter active"
+                                          >
+                                            <BellRing size={13} strokeWidth={2.5} />
+                                          </span>
+                                        ) : oldestAt ? (
+                                          <span className="floor-table-age tabular-nums">
+                                            <Clock size={10} strokeWidth={2.3} aria-hidden="true" />
+                                            {agoMin(oldestAt, now)}m
+                                          </span>
+                                        ) : (
+                                          <span className="floor-table-spot">
+                                            {layout.spotTag}
+                                          </span>
+                                        )}
+                                      </div>
+
+                                      {/* Color-Coded Status Token Badge */}
+                                      <div className="floor-table-badge-row">
+                                        <span
+                                          className={`floor-token-badge st-${st} ${
+                                            isCalling ? 'st-tag-flashing' : ''
+                                          }`}
+                                        >
+                                          {callBadgeText}
+                                        </span>
+                                        {hasReadyOrder && !isCalling && (
+                                          <span className="floor-ready-dot" title="Order ready to serve" />
+                                        )}
+                                      </div>
+
+                                      {/* Table Footer: Bill / Waiter & Guest Name */}
+                                      <div className="floor-tabletop-foot">
+                                        <span className="floor-table-bill tabular-nums">
+                                          {st !== 'free' && bill > 0
+                                            ? fmt(bill)
+                                            : `Waiter: ${waiterOf(state, t)}`}
+                                        </span>
+                                        {guestName ? (
+                                          <span className="floor-table-guest">
+                                            {guestName}
+                                          </span>
+                                        ) : (
+                                          <span className="floor-table-sub">
+                                            {meta.statusHeadline}
+                                          </span>
+                                        )}
+                                      </div>
+                                    </div>
+
+                                    {/* Bottom Chairs */}
+                                    <div className="floor-chair-row is-bottom" aria-hidden="true">
+                                      {Array.from({ length: bottomChairs }).map((_, idx) => (
+                                        <span
+                                          key={`bc-${idx}`}
+                                          className={`floor-chair ${
+                                            meta.bucket !== 'free' ? 'is-occupied' : ''
+                                          }`}
+                                        />
+                                      ))}
+                                    </div>
+                                  </motion.button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        );
+                      })}
+                  </div>
+
+                  {/* Selected Table Live Quick-Inspector Dock */}
+                  {selectedTableNode && (
+                    <div
+                      className="floor-inspector-dock"
+                      data-testid="floor-inspector-dock"
+                      style={
+                        {
+                          '--table-token': selectedTableNode.meta.tokenVar,
+                        } as React.CSSProperties
+                      }
+                    >
+                      <div className="floor-inspector-info">
+                        <span className="floor-inspector-badge">
+                          T{selectedTableNode.num} · {selectedTableNode.layout.zoneLabel} (
+                          {selectedTableNode.layout.seats} Seats)
+                        </span>
+                        <div className="floor-inspector-title">
+                          <strong>{selectedTableNode.meta.statusHeadline}</strong>
+                          <span>· {selectedTableNode.meta.subLabel}</span>
+                        </div>
+                      </div>
+                      <div className="floor-inspector-actions">
+                        {selectedTableNode.calls.length > 0 && (
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-green"
+                            onClick={() => {
+                              selectedTableNode.calls.forEach((c) => resolveCall(c.id));
+                              showSakugaToast(
+                                `Table ${selectedTableNode.num} call attended!`,
+                                'green',
+                                'DONE!'
+                              );
+                            }}
+                          >
+                            <Check size={13} strokeWidth={2.5} aria-hidden="true" />
+                            <span>Attend Call ({selectedTableNode.calls.length})</span>
+                          </button>
+                        )}
+                        {selectedTableNode.orders
+                          .filter((o) => o.status === 'ready')
+                          .map((ro) => (
+                            <button
+                              key={ro.id}
+                              type="button"
+                              className="btn btn-sm btn-green"
+                              onClick={() =>
+                                setOrderStatus(
+                                  ro.id,
+                                  'served',
+                                  waiterOf(state, selectedTableNode.num)
+                                )
+                              }
+                            >
+                              <UtensilsCrossed size={13} strokeWidth={2.4} aria-hidden="true" />
+                              <span>Serve #{shortId(ro.id)}</span>
+                            </button>
+                          ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
               ) : (
                 <motion.div layout className="table-grid">
-                  {visibleTableNums.map((t) => {
-                    const st = tableStatus(state, t);
-                    const bill = tableBill(state, t);
-                    const tOrders = tableOrders(state, t);
+                  {visibleTableNodes.map((node) => {
+                    const { num: t, st, meta, bill, orders: tOrders, calls: tCalls } = node;
                     const guestName = tOrders.find((o) => o.customer)?.customer;
                     const oldestAt = tOrders[0]?.createdAt;
                     const isSel = activeTable === t;
-                    const tCalls = activeCallsByTable.get(t) ?? [];
                     const isCalling = tCalls.length > 0;
                     const waiterCall = tCalls.find((c) => isExplicitWaiterCall(c.kind));
                     const callBadgeText = waiterCall
@@ -724,6 +1175,8 @@ export default function Staff() {
                         type="button"
                         data-testid={`staff-table-tile-${t}`}
                         data-table={t}
+                        data-floor-bucket={meta.bucket}
+                        data-status-token={meta.tokenVar}
                         data-calling={isCalling ? 'true' : 'false'}
                         className={`table-tile st-border-${st} ${isSel ? 'selected' : ''} ${
                           isCalling ? 'table-tile-flashing' : ''
@@ -963,10 +1416,18 @@ export default function Staff() {
                           padding: '2px 0',
                         }}
                       >
-                        <span>
-                          {l.qty}× {byId(l.itemId, state.menu).name}
-                          {l.deal ? ' (Deal)' : ''}
-                        </span>
+                        <div>
+                          <span>
+                            {l.qty}× {byId(l.itemId, state.menu).name}
+                            {l.size === 'half' ? ' (Half Plate)' : ''}
+                            {l.deal ? ' (Deal)' : ''}
+                          </span>
+                          {l.note && (
+                            <div style={{ fontSize: 11.5, color: 'var(--gold)', fontWeight: 600 }}>
+                              Note: {l.note}
+                            </div>
+                          )}
+                        </div>
                         <span>{fmt(linePrice(l, state.menu))}</span>
                       </div>
                     ))}

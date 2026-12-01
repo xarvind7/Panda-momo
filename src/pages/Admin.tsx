@@ -1,3 +1,5 @@
+import { publicLocation } from '../native/serverConfig';
+import { saveFile } from '../native/saveFile';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
@@ -9,6 +11,8 @@ import {
   BellOff,
   Camera,
   Check,
+  CheckCircle2,
+  Clock,
   Coffee,
   Copy,
   Database,
@@ -40,6 +44,7 @@ import {
   Users,
   UtensilsCrossed,
   Wifi,
+  XCircle,
 } from 'lucide-react';
 import { FoodQr, renderFoodQrStandeePng } from '../components/FoodQr';
 import { buildTableQrUrl } from '../landingSummary';
@@ -61,6 +66,7 @@ import {
   tableStatus,
   type MenuItem,
   type Order,
+  type PaymentRequest,
   type PromoOffer,
   type PromoPlatform,
   type Section,
@@ -69,6 +75,7 @@ import {
 import {
   addStockItem,
   addTable,
+  approvePaymentRequest,
   changeAdminPassword,
   checkAdminSession,
   clearOrdersAndCalls,
@@ -81,6 +88,7 @@ import {
   isChimeEnabled,
   logoutAdmin,
   playChime,
+  rejectPaymentRequest,
   restockItem,
   saveMenuItem,
   savePromoOffer,
@@ -98,6 +106,7 @@ import {
   verifyAdminLogin,
 } from '../store';
 import { SUPABASE_SCHEMA_SQL } from '../supabaseSync';
+import { playAnimeSfx } from '../themeAudio';
 import {
   ConfirmDialog,
   DeveloperContactButton,
@@ -627,7 +636,7 @@ function AdminDashboard({ onLogout }: { onLogout: () => void }) {
 
   const guestUrl = useMemo(() => {
     if (typeof window === 'undefined') return '#/m';
-    return window.location.origin + window.location.pathname + '#/m';
+    return publicLocation().origin + publicLocation().pathname + '#/m';
   }, []);
 
   const allOrdersSorted = useMemo(
@@ -700,7 +709,7 @@ function AdminDashboard({ onLogout }: { onLogout: () => void }) {
     });
   }, [orderView, liveOrders, allOrdersSorted, paidHistory, orderStatusFilter, orderSearch, state.menu]);
 
-  function handleExportOrdersCsv() {
+  async function handleExportOrdersCsv() {
     const header = ['OrderID', 'DateTime', 'Table', 'Channel', 'Source', 'Customer', 'Phone', 'Items', 'TotalINR', 'Status', 'Paid', 'PaymentMethod'];
     const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
     const rows = allOrdersSorted.map((o) => {
@@ -726,14 +735,12 @@ function AdminDashboard({ onLogout }: { onLogout: () => void }) {
     });
     const csv = [header.join(','), ...rows].join('\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `panda-momo-orders-${new Date().toISOString().slice(0, 10)}.csv`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    const saved = await saveFile(
+      `panda-momo-orders-${new Date().toISOString().slice(0, 10)}.csv`,
+      blob
+    ).catch(() => null);
+    if (saved === null) showSakugaToast('CSV save nahi ho paya.', 'red', 'ERR');
+    if (!saved) return;
     showSakugaToast(`${allOrdersSorted.length} orders CSV export ho gayi!`, 'green', 'CSV!');
   }
 
@@ -840,12 +847,7 @@ function AdminDashboard({ onLogout }: { onLogout: () => void }) {
         'Table par scan karo aur seedha order bhejo'
       );
       if (!dataUrl) return;
-      const link = document.createElement('a');
-      link.href = dataUrl;
-      link.download = 'panda-momo-food-menu-qr.png';
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
+      if (!(await saveFile('panda-momo-food-menu-qr.png', dataUrl))) return;
       showSakugaToast('Food-style Menu QR PNG download ho gaya!', 'green', 'SAVED!');
     } catch {
       showSakugaToast('QR download karne mein issue aaya.', 'red', 'ERR');
@@ -853,7 +855,7 @@ function AdminDashboard({ onLogout }: { onLogout: () => void }) {
   }
 
   async function handleCopyTableQrLink(tableNum: number) {
-    const url = buildTableQrUrl(window.location.origin, window.location.pathname, tableNum);
+    const url = buildTableQrUrl(publicLocation().origin, publicLocation().pathname, tableNum);
     try {
       await navigator.clipboard.writeText(url);
       setCopiedTableQr(tableNum);
@@ -865,7 +867,7 @@ function AdminDashboard({ onLogout }: { onLogout: () => void }) {
   }
 
   async function handleDownloadTableQr(tableNum: number) {
-    const url = buildTableQrUrl(window.location.origin, window.location.pathname, tableNum);
+    const url = buildTableQrUrl(publicLocation().origin, publicLocation().pathname, tableNum);
     try {
       const dataUrl = await renderFoodQrStandeePng(
         url,
@@ -873,12 +875,7 @@ function AdminDashboard({ onLogout }: { onLogout: () => void }) {
         `Table ${tableNum} par scan karo aur seedha order bhejo`
       );
       if (!dataUrl) return;
-      const link = document.createElement('a');
-      link.href = dataUrl;
-      link.download = `panda-momo-table-${tableNum}-qr.png`;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
+      if (!(await saveFile(`panda-momo-table-${tableNum}-qr.png`, dataUrl))) return;
       showSakugaToast(`Table ${tableNum} QR PNG download ho gaya!`, 'green', 'SAVED!');
     } catch {
       showSakugaToast(`Table ${tableNum} QR download karne mein issue aaya.`, 'red', 'ERR');
@@ -904,6 +901,74 @@ function AdminDashboard({ onLogout }: { onLogout: () => void }) {
     [state.promos]
   );
 
+  // Live pending payment requests submitted by Guests awaiting Admin confirmation
+  const pendingPayments = useMemo(
+    () =>
+      (state.paymentRequests || [])
+        .filter((p) => p.status === 'pending')
+        .sort((a, b) => b.createdAt - a.createdAt),
+    [state.paymentRequests]
+  );
+
+  // Play silky anime whoosh on Admin tab switch
+  const prevAdminTabRef = useRef<AdminTab>(tab);
+  useEffect(() => {
+    if (prevAdminTabRef.current !== tab) {
+      prevAdminTabRef.current = tab;
+      playAnimeSfx('whoosh', { force: true });
+    }
+  }, [tab]);
+
+  // Alert Admin with anime chime + toast the moment a new Guest submits payment
+  const prevPendingPayIdsRef = useRef<Set<string>>(new Set(pendingPayments.map((p) => p.id)));
+  useEffect(() => {
+    const prevIds = prevPendingPayIdsRef.current;
+    for (const p of pendingPayments) {
+      if (!prevIds.has(p.id)) {
+        playChime(true);
+        playAnimeSfx('alert', { force: true });
+        showSakugaToast(
+          `Table ${p.table} ne ${fmt(p.amount)} (${p.method}) submit kiya — Payment Received approve karo!`,
+          'gold',
+          'PAY!'
+        );
+      }
+    }
+    prevPendingPayIdsRef.current = new Set(pendingPayments.map((p) => p.id));
+  }, [pendingPayments]);
+
+  function handleApprovePayment(req: PaymentRequest) {
+    const res = approvePaymentRequest(req.id, 'Admin');
+    if (res.ok) {
+      playAnimeSfx('fanfare', { force: true });
+      showSakugaToast(
+        `Table ${req.table} ka ${fmt(req.amount)} payment approve ho gaya! Customer ko receipt mil gayi.`,
+        'green',
+        'APPROVED!'
+      );
+    } else {
+      showSakugaToast(res.error || 'Payment approve nahi ho paya.', 'red', 'ERR');
+    }
+  }
+
+  function handleRejectPayment(req: PaymentRequest) {
+    const res = rejectPaymentRequest(
+      req.id,
+      'Admin ne payment receive confirm nahi kiya. Kripya dubara verify karke submit karein.',
+      'Admin'
+    );
+    if (res.ok) {
+      playAnimeSfx('back', { force: true });
+      showSakugaToast(
+        `Table ${req.table} ka payment request reject kar diya gaya.`,
+        'red',
+        'REJECTED'
+      );
+    } else {
+      showSakugaToast(res.error || 'Request reject nahi ho payi.', 'red', 'ERR');
+    }
+  }
+
   const navItems: Array<{
     id: AdminTab;
     icon: ReactNode;
@@ -916,7 +981,7 @@ function AdminDashboard({ onLogout }: { onLogout: () => void }) {
       id: 'orders',
       icon: <Receipt size={16} strokeWidth={2.2} />,
       label: 'Orders',
-      badge: liveOrders.length,
+      badge: liveOrders.length + pendingPayments.length,
       badgeTone: 'red',
     },
     {
@@ -1090,11 +1155,52 @@ function AdminDashboard({ onLogout }: { onLogout: () => void }) {
             </div>
           )}
 
+          {pendingPayments.length > 0 && tab !== 'orders' && (
+            <motion.div
+              data-testid="admin-payment-top-banner"
+              className="admin-pay-top-banner"
+              initial={{ opacity: 0, y: -10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={SPRING}
+            >
+              <div className="admin-pay-top-left">
+                <span className="admin-pay-pulse-dot" aria-hidden="true" />
+                <div>
+                  <strong>
+                    {pendingPayments.length} Guest Payment Verification Pending
+                  </strong>
+                  <div className="dark-sub">
+                    Table {pendingPayments[0].table}
+                    {pendingPayments[0].customerName ? ` (${pendingPayments[0].customerName})` : ''} ·{' '}
+                    <strong>{fmt(pendingPayments[0].amount)}</strong> via {pendingPayments[0].method}
+                  </div>
+                </div>
+              </div>
+              <div className="admin-pay-top-actions">
+                <button
+                  type="button"
+                  className="btn btn-sm pay-approve-btn"
+                  onClick={() => handleApprovePayment(pendingPayments[0])}
+                >
+                  <CheckCircle2 size={14} strokeWidth={2.4} aria-hidden="true" />
+                  <span>Payment Received · Approve</span>
+                </button>
+                <button
+                  type="button"
+                  className="btn-ghost-dark"
+                  onClick={() => setTab('orders')}
+                >
+                  <span>Orders Kholo</span>
+                </button>
+              </div>
+            </motion.div>
+          )}
+
           <motion.div
             key={tab}
-            initial={{ opacity: 0, y: 6 }}
+            initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
           >
           {/* ============ 1. OVERVIEW ============ */}
           {tab === 'overview' && (
@@ -1120,6 +1226,91 @@ function AdminDashboard({ onLogout }: { onLogout: () => void }) {
           {/* ============ 2. ORDERS ============ */}
           {tab === 'orders' && (
             <div>
+              {pendingPayments.length > 0 && (
+                <section
+                  data-testid="admin-payment-approval-queue"
+                  className="admin-pay-queue"
+                  aria-label="Pending payment approvals"
+                >
+                  <div className="admin-pay-queue-head">
+                    <div className="dish-inline-label">
+                      <span className="admin-pay-pulse-dot" aria-hidden="true" />
+                      <h3>
+                        Payment Received Verification ({pendingPayments.length} Pending)
+                      </h3>
+                    </div>
+                    <span className="dark-sub">
+                      Verify karke Approve karo — customer ko turant receipt unlock ho jayegi
+                    </span>
+                  </div>
+
+                  <div className="admin-pay-queue-grid">
+                    {pendingPayments.map((req) => (
+                      <motion.div
+                        key={req.id}
+                        layout
+                        data-testid={`admin-pay-card-t${req.table}`}
+                        className="admin-pay-card"
+                        initial={{ opacity: 0, y: 10, scale: 0.97 }}
+                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                        transition={SPRING}
+                      >
+                        <div className="admin-pay-card-top">
+                          <div>
+                            <div className="admin-pay-card-title">
+                              Table {req.table}
+                              {req.customerName ? ` · ${req.customerName}` : ''}
+                            </div>
+                            <div className="dark-sub">
+                              Orders: {req.orderIds.map((id) => `#${shortId(id)}`).join(', ')}
+                              {req.customerPhone ? ` · ${req.customerPhone}` : ''} ·{' '}
+                              {agoMin(req.createdAt, now)} min pehle
+                            </div>
+                          </div>
+                          <div className="admin-pay-amount-box">
+                            <span className="admin-pay-method">{req.method}</span>
+                            <strong className="admin-pay-amount">{fmt(req.amount)}</strong>
+                          </div>
+                        </div>
+
+                        <div className="admin-pay-meta-strip">
+                          <span>Subtotal: {fmt(req.subtotal)}</span>
+                          {req.discount > 0 && (
+                            <span style={{ color: '#4ADE80' }}>Promo: -{fmt(req.discount)}</span>
+                          )}
+                          {req.tip > 0 && <span>Tip: {fmt(req.tip)}</span>}
+                          <span className="admin-pay-status-chip">
+                            <Clock size={11} strokeWidth={2.5} aria-hidden="true" />
+                            <span>Payment Received?</span>
+                          </span>
+                        </div>
+
+                        <div className="admin-pay-actions">
+                          <button
+                            type="button"
+                            data-testid={`approve-payment-t${req.table}`}
+                            className="btn pay-approve-btn"
+                            onClick={() => handleApprovePayment(req)}
+                          >
+                            <CheckCircle2 size={15} strokeWidth={2.4} aria-hidden="true" />
+                            <span>Payment Received · Approve</span>
+                          </button>
+                          <button
+                            type="button"
+                            data-testid={`reject-payment-t${req.table}`}
+                            className="btn-ghost-dark pay-reject-btn"
+                            onClick={() => handleRejectPayment(req)}
+                          >
+                            <XCircle size={15} strokeWidth={2.2} aria-hidden="true" />
+                            <span>Not Received · Reject</span>
+                          </button>
+                        </div>
+                      </motion.div>
+                    ))}
+                  </div>
+                </section>
+              )}
+
               <div className="crm-toolbar">
                 <div className="chip-row" role="group" aria-label="Order view">
                   <button
@@ -1197,15 +1388,22 @@ function AdminDashboard({ onLogout }: { onLogout: () => void }) {
                     {displayedOrders.map((o) => {
                       const tot = orderTotal(o, state.menu);
                       const est = orderEst(o, state.menu);
+                      const orderPendingPay = !o.paid
+                        ? pendingPayments.find(
+                            (p) =>
+                              p.orderIds.includes(o.id) ||
+                              (o.table !== null && p.table === o.table)
+                          )
+                        : undefined;
                       return (
                         <motion.article
                           key={o.id}
                           layout
-                          initial={{ scale: 0.9, y: 20, opacity: 0 }}
+                          initial={{ scale: 0.94, y: 16, opacity: 0 }}
                           animate={{ scale: 1, y: 0, opacity: 1 }}
-                          exit={{ scale: 0.9, opacity: 0 }}
+                          exit={{ scale: 0.94, opacity: 0 }}
                           transition={SPRING}
-                          className="kds-card"
+                          className={`kds-card ${orderPendingPay ? 'kds-card-pay-pending' : ''}`}
                         >
                           <div className="kds-head">
                             <div>
@@ -1283,6 +1481,40 @@ function AdminDashboard({ onLogout }: { onLogout: () => void }) {
                             <span>Total</span>
                             <span style={{ color: 'var(--gold)' }}>{fmt(tot)}</span>
                           </div>
+
+                          {orderPendingPay && (
+                            <div
+                              className="admin-order-pay-strip"
+                              data-testid={`order-pay-strip-${o.id}`}
+                            >
+                              <div className="admin-order-pay-head">
+                                <span className="admin-pay-pulse-dot" aria-hidden="true" />
+                                <span>
+                                  Payment Submitted ·{' '}
+                                  <strong>{fmt(orderPendingPay.amount)}</strong> (
+                                  {orderPendingPay.method}) — Payment Received?
+                                </span>
+                              </div>
+                              <div className="admin-order-pay-btns">
+                                <button
+                                  type="button"
+                                  className="btn btn-sm pay-approve-btn"
+                                  onClick={() => handleApprovePayment(orderPendingPay)}
+                                >
+                                  <CheckCircle2 size={14} strokeWidth={2.4} aria-hidden="true" />
+                                  <span>Payment Received · Approve</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn-ghost-dark pay-reject-btn"
+                                  onClick={() => handleRejectPayment(orderPendingPay)}
+                                >
+                                  <XCircle size={13} strokeWidth={2.2} aria-hidden="true" />
+                                  <span>Reject</span>
+                                </button>
+                              </div>
+                            </div>
+                          )}
 
                           {!o.paid && (
                             <div style={{ display: 'flex', gap: 8 }}>
@@ -2548,8 +2780,8 @@ function AdminDashboard({ onLogout }: { onLogout: () => void }) {
                 <div className="admin-table-qr-grid" data-testid="admin-table-qr-grid">
                   {sortedTables.map((t) => {
                     const tUrl = buildTableQrUrl(
-                      window.location.origin,
-                      window.location.pathname,
+                      publicLocation().origin,
+                      publicLocation().pathname,
                       t.num
                     );
                     const isCopied = copiedTableQr === t.num;

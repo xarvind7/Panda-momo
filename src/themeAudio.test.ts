@@ -22,6 +22,9 @@ describe('themeAudio pure helpers', () => {
     assert.equal(classifyAnimeTouchSound('Aa raha hu', 'btn btn-sm staff-call-resolve-btn', 'button'), 'alert');
     assert.equal(classifyAnimeTouchSound('Cancel', 'chip', 'button'), 'back');
     assert.equal(classifyAnimeTouchSound('Band karo', 'sheet-close', 'button'), 'back');
+    assert.equal(classifyAnimeTouchSound('Payment Received · Approve', 'btn pay-approve-btn', 'button'), 'fanfare');
+    assert.equal(classifyAnimeTouchSound('Not Received · Reject', 'btn-ghost-dark pay-reject-btn', 'button'), 'back');
+    assert.equal(classifyAnimeTouchSound('Pay ₹140 · Submit for Admin Approval', 'btn big', 'button'), 'confirm');
     assert.equal(classifyAnimeTouchSound('T5 QR', 'guest-qr-btn', 'button'), 'tab');
     assert.equal(classifyAnimeTouchSound('Floor', 'nav-link', 'a'), 'tab');
     assert.equal(classifyAnimeTouchSound('', '', 'div'), 'tap');

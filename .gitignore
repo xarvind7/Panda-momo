@@ -7,3 +7,7 @@ coverage/
 *.log
 .env*
 !.env.example
+dist-admin/
+dist-user/
+*.keystore
+*.jks

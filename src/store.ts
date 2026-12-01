@@ -34,6 +34,7 @@ import {
   type SupabaseSyncInfo,
 } from './supabaseSync';
 import { verifyPasswordAgainstDigest } from './adminCrypto';
+import { apiFetch, apiUrl } from './native/serverConfig';
 
 const STORAGE_KEY = 'chai-pana-v1';
 const CHIME_KEY = 'chime';
@@ -252,7 +253,7 @@ function broadcastBrowserSupabaseSync(rev: number): void {
 async function fetchInitialServerState(): Promise<void> {
   if (typeof window === 'undefined') return;
   try {
-    const res = await fetch('/api/state', { cache: 'no-store' });
+    const res = await apiFetch('/api/state', { cache: 'no-store' });
     if (!res.ok) {
       await pullDirectFromSupabase();
       return;
@@ -286,7 +287,7 @@ export async function triggerSupabaseSync(): Promise<{
 }> {
   if (typeof window === 'undefined') return { ok: false };
   try {
-    const res = await fetch('/api/supabase/sync', {
+    const res = await apiFetch('/api/supabase/sync', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
     });
@@ -321,7 +322,9 @@ function connectRealtimeStream(): void {
     eventSource.close();
   }
 
-  const es = new EventSource('/api/stream');
+  const streamUrl = apiUrl('/api/stream');
+  if (!streamUrl) return;
+  const es = new EventSource(streamUrl);
   eventSource = es;
 
   es.addEventListener('sync', (ev) => {
@@ -384,7 +387,7 @@ function dispatchAction(action: StoreAction): ReturnType<typeof applyStoreAction
       .then(async () => {
         let serverHandled = false;
         try {
-          const res = await fetch('/api/dispatch', {
+          const res = await apiFetch('/api/dispatch', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ action }),
@@ -566,7 +569,7 @@ export async function verifyAdminLogin(
   }
 
   try {
-    const res = await fetch('/api/admin/login', {
+    const res = await apiFetch('/api/admin/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ password: trimmed }),
@@ -608,7 +611,7 @@ export async function checkAdminSession(): Promise<boolean> {
   const token = getStoredAdminToken();
   if (!token) return hasStoredAdminSession();
   try {
-    const res = await fetch('/api/admin/verify', {
+    const res = await apiFetch('/api/admin/verify', {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}` },
     });
@@ -633,7 +636,7 @@ export async function changeAdminPassword(
     return { ok: false, error: 'Server admin session active nahi hai. Dobara login karo.' };
   }
   try {
-    const res = await fetch('/api/admin/password', {
+    const res = await apiFetch('/api/admin/password', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -992,6 +995,50 @@ export function deletePromoOffer(id: string): void {
     type: 'deletePromoOffer',
     payload: { id },
   });
+}
+
+export function submitPaymentRequest(input: {
+  table: number;
+  orderIds?: number[];
+  parts: number;
+  method: string;
+  tipTotal: number;
+  promoId?: string | null;
+  customerName?: string;
+  customerPhone?: string;
+}): { ok: boolean; request?: import('./data').PaymentRequest; error?: string } {
+  const requestId = `pay_${Date.now().toString(36)}_${Math.floor(Math.random() * 1000)}`;
+  const res = dispatchAction({
+    type: 'submitPaymentRequest',
+    payload: { ...input, requestId },
+  });
+  if (res.error) return { ok: false, error: res.error };
+  return { ok: true, request: res.meta as import('./data').PaymentRequest };
+}
+
+export function approvePaymentRequest(
+  requestId: string,
+  actor = 'Admin'
+): { ok: boolean; error?: string } {
+  const res = dispatchAction({
+    type: 'approvePaymentRequest',
+    payload: { requestId, actor },
+  });
+  if (res.error) return { ok: false, error: res.error };
+  return { ok: true };
+}
+
+export function rejectPaymentRequest(
+  requestId: string,
+  note?: string,
+  actor = 'Admin'
+): { ok: boolean; error?: string } {
+  const res = dispatchAction({
+    type: 'rejectPaymentRequest',
+    payload: { requestId, note, actor },
+  });
+  if (res.error) return { ok: false, error: res.error };
+  return { ok: true };
 }
 
 export function clearOrdersAndCalls(): void {

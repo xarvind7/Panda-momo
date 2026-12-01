@@ -19,7 +19,14 @@ import { useStore } from '../store';
 import { showSakugaToast } from '../sakuga';
 import { buildMasterQrUrl, computeLandingSummary } from '../landingSummary';
 import { FoodQr, renderFoodQrStandeePng } from '../components/FoodQr';
-import { CountUp, DeveloperContactButton, Logo, SPRING, ThemeAndSoundControls } from '../ui';
+import {
+  CountUp,
+  DeveloperContactButton,
+  Logo,
+  PWAInstallButton,
+  SPRING,
+  ThemeAndSoundControls,
+} from '../ui';
 
 const EASE_OUT = [0.16, 1, 0.3, 1] as const;
 
@@ -202,6 +209,7 @@ export default function Landing() {
                 <ShieldCheck size={15} strokeWidth={2.2} aria-hidden="true" />
                 <span>Admin CRM</span>
               </motion.a>
+              <PWAInstallButton variant="hero" label="Install APK / App" />
             </motion.div>
 
             <motion.div

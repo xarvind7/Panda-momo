@@ -386,6 +386,23 @@ function readBearerToken(req: Request): string | undefined {
 
 async function startServer() {
   const app = express();
+  // The Android apps load their UI from inside the APK, so their API calls are cross-origin.
+  const appOrigins = new Set(['https://localhost', 'http://localhost', 'capacitor://localhost']);
+  app.use('/api', (req, res, next) => {
+    const origin = req.headers.origin;
+    if (origin && appOrigins.has(origin)) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Vary', 'Origin');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, x-admin-token');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+      if (req.method === 'OPTIONS') {
+        res.sendStatus(204);
+        return;
+      }
+    }
+    next();
+  });
+
   app.use(express.json({ limit: '6mb' }));
 
   // KeepAlive ping for SSE clients every 25s

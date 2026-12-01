@@ -8,12 +8,16 @@ import {
   catsOf,
   computeBillSplit,
   computePromoDiscount,
+  computeVerifiedPromoDiscount,
   computeStaffSpeed,
   computeTopDishes,
   deductStockForLines,
   deleteTableFromList,
   estimateEta,
+  filterAndSortMenu,
+  formatLineTitle,
   getOrderProgressInfo,
+  halfPrice,
   isLowStock,
   kitchenCardTiming,
   linePrice,
@@ -22,7 +26,10 @@ import {
   orderEst,
   orderTotal,
   promoActionHref,
+  promoTargetShortLabel,
+  resolveComboCards,
   sanitizePromoOffer,
+  supportsHalfPortion,
   sanitizeWifiConfig,
   setMenu,
   shortId,
@@ -362,5 +369,65 @@ test('sanitizePromoOffer, promoActionHref, and computePromoDiscount handle perce
     const capped = computePromoDiscount(30, flatRes.promo);
     assert.equal(capped.eligible, true);
     assert.equal(capped.discount, 30);
+
+    // Verified promo discount: 0 until target completed, full discount once completed
+    const unverified = computeVerifiedPromoDiscount(200, flatRes.promo, []);
+    assert.equal(unverified.eligible, true);
+    assert.equal(unverified.verified, false);
+    assert.equal(unverified.discount, 0);
+    assert.equal(unverified.potentialDiscount, 50);
+
+    const verified = computeVerifiedPromoDiscount(200, flatRes.promo, [flatRes.promo.id]);
+    assert.equal(verified.eligible, true);
+    assert.equal(verified.verified, true);
+    assert.equal(verified.discount, 50);
   }
+
+  assert.equal(
+    promoTargetShortLabel({ platform: 'instagram', handleOrUrl: '@xarvind07' }),
+    'Instagram Follow (@xarvind07)'
+  );
+  assert.equal(
+    promoTargetShortLabel({ platform: 'google', handleOrUrl: 'https://google.com/maps' }),
+    'Google Review Do'
+  );
 });
+
+test('halfPrice, formatLineTitle, resolveComboCards, and filterAndSortMenu work properly', () => {
+  const seed = makeSeed(false);
+  // Paneer Roll is ₹110 full => ₹66 half => ₹132 for 2
+  assert.equal(halfPrice(110), 66);
+  const halfLine: Line = {
+    itemId: 'paneerroll',
+    qty: 2,
+    size: 'half',
+    note: 'Extra Lal Chutney, Less Spicy',
+  };
+  assert.equal(linePrice(halfLine, seed.menu), 132);
+  assert.equal(formatLineTitle(halfLine, seed.menu), 'Paneer Roll (Half Plate)');
+  const paneerRoll = byId('paneerroll', seed.menu);
+  assert.equal(supportsHalfPortion(paneerRoll), true);
+  assert.equal(supportsHalfPortion(byId('masala', seed.menu)), false);
+
+  const combos = resolveComboCards(seed.menu);
+  assert.equal(combos.length, 4);
+  assert.equal(combos[0].totalPrice, 80); // Kulhad (40) + Samosa (40)
+
+  const lowToHigh = filterAndSortMenu(seed.menu, {
+    activeCat: 'ALL',
+    search: '',
+    filter: 'all',
+    sort: 'price-asc',
+  });
+  assert.ok(lowToHigh[0].price <= lowToHigh[1].price);
+
+  const favFiltered = filterAndSortMenu(seed.menu, {
+    activeCat: 'ALL',
+    search: '',
+    filter: 'fav',
+    sort: 'popular',
+    favIds: ['kulhad', 'paneerroll'],
+  });
+  assert.equal(favFiltered.length, 2);
+});
+

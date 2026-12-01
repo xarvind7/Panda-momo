@@ -1,3 +1,4 @@
+import { saveFile } from '../native/saveFile';
 import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
@@ -143,7 +144,7 @@ export default function CrmCustomersTab({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [selectedPhone, showAddModal]);
 
-  function handleExportCsv() {
+  async function handleExportCsv() {
     if (filtered.length === 0) {
       showSakugaToast('Export karne ke liye koi customer nahi hai.', 'gold', 'EMPTY');
       return;
@@ -151,14 +152,7 @@ export default function CrmCustomersTab({
     try {
       const csv = customersToCsv(filtered);
       const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `panda-momo-crm-customers.csv`;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
+      if (!(await saveFile('panda-momo-crm-customers.csv', blob))) return;
       showSakugaToast(`${filtered.length} customers CSV export ho gaya!`, 'green', 'CSV!');
     } catch {
       showSakugaToast('CSV download nahi ho paya.', 'red', 'ERR');

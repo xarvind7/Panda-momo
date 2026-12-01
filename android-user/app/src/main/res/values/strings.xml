@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Panda Momo</string>
+    <string name="title_activity_main">Panda Momo</string>
+    <string name="package_name">com.pandamomo.user</string>
+    <string name="custom_url_scheme">com.pandamomo.user</string>
+</resources>

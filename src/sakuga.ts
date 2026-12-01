@@ -1,3 +1,5 @@
+import { playAnimeSfx } from './themeAudio';
+
 export type SakugaKind = 'primary' | 'secondary' | 'spark' | 'smoke' | 'star' | 'slash';
 
 export interface SakugaPoint {
@@ -74,10 +76,22 @@ export function showSakugaToast(
   toasts = [...toasts.slice(-2), { id, message, tone, sfx }];
   emitToasts();
   if (typeof window !== 'undefined') {
+    const upper = sfx.toUpperCase();
+    const soundKind =
+      upper === 'APPROVED!' || upper === 'PAID!' || upper === 'RECEIPT!'
+        ? 'fanfare'
+        : tone === 'red'
+          ? 'alert'
+          : tone === 'green'
+            ? 'add'
+            : 'popOpen';
+    window.setTimeout(() => {
+      playAnimeSfx(soundKind);
+    }, 55);
     window.setTimeout(() => {
       toasts = toasts.filter((t) => t.id !== id);
       emitToasts();
-    }, 2600);
+    }, 2900);
   }
 }
 
@@ -435,6 +449,8 @@ export function inferSfxFromLabel(label: string): string | undefined {
   if (s.includes('banana shuru')) return 'SHURU!';
   if (s.includes('ready')) return 'READY!';
   if (s.includes('served')) return 'SERVED!';
+  if (s.includes('payment received') || s.includes('approve')) return 'APPROVED!';
+  if (s.includes('submit for admin approval') || s.includes('submit payment')) return 'SENT!';
   if (s.includes('pay ₹') || s.includes('collect')) return 'PAID!';
   if (s.includes('waiter ko bulao')) return 'TING!';
   if (s.includes('aa raha')) return 'AAYA!';

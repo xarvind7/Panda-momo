@@ -3,6 +3,8 @@ import type {
   CustomerRecord,
   MenuItem,
   Order,
+  PaidReceipt,
+  PaymentRequest,
   PromoOffer,
   Review,
   State,
@@ -236,6 +238,16 @@ export async function fetchSupabaseState(
         : undefined;
 
     const wifiMeta = metaMap.get('wifi') as WifiConfig | undefined;
+    const paymentReqsMeta = metaMap.get('payment_requests') as
+      | { items?: PaymentRequest[] }
+      | PaymentRequest[]
+      | undefined;
+    const paymentRequests = Array.isArray(paymentReqsMeta)
+      ? paymentReqsMeta
+      : Array.isArray(paymentReqsMeta?.items)
+        ? paymentReqsMeta.items
+        : undefined;
+    const lastPaidMeta = metaMap.get('last_paid') as Record<number, PaidReceipt> | undefined;
     const stateMeta = metaMap.get('state_meta') as { rev?: number } | undefined;
     const hasStateMeta = metaMap.has('state_meta');
 
@@ -259,6 +271,8 @@ export async function fetchSupabaseState(
       ...(wifiMeta ? { wifi: wifiMeta } : {}),
       ...(promos ? { promos } : {}),
       ...(customers ? { customers } : {}),
+      ...(paymentRequests ? { paymentRequests } : {}),
+      ...(lastPaidMeta && typeof lastPaidMeta === 'object' ? { lastPaid: lastPaidMeta } : {}),
     };
 
     const normalized = normalizeState(rawPartial, true);
@@ -426,6 +440,8 @@ export async function pushSupabaseState(
           { id: 'wifi', data: state.wifi },
           { id: 'promos', data: { items: state.promos } },
           { id: 'customers', data: { items: state.customers } },
+          { id: 'payment_requests', data: { items: state.paymentRequests || [] } },
+          { id: 'last_paid', data: state.lastPaid || {} },
           { id: 'state_meta', data: { rev, updatedAt: Date.now() } },
         ],
       },

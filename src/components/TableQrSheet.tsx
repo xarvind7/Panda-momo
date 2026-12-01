@@ -1,9 +1,12 @@
-import { useState } from 'react';
+import { publicLocation } from '../native/serverConfig';
+import { saveFile } from '../native/saveFile';
+import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Check, Copy, Download, QrCode, UtensilsCrossed, X } from 'lucide-react';
 import { BRAND } from '../data';
 import { buildTableQrUrl } from '../landingSummary';
 import { showSakugaToast } from '../sakuga';
+import { playAnimeSfx } from '../themeAudio';
 import { SPRING } from '../ui';
 import { FoodQr, renderFoodQrStandeePng } from './FoodQr';
 
@@ -24,10 +27,20 @@ export default function TableQrSheet({
 }: TableQrSheetProps) {
   const [copied, setCopied] = useState(false);
   const [downloading, setDownloading] = useState(false);
+  const prevTableRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (tableNum !== null && prevTableRef.current === null) {
+      playAnimeSfx('popOpen', { force: true });
+    } else if (tableNum === null && prevTableRef.current !== null) {
+      playAnimeSfx('popClose', { force: true });
+    }
+    prevTableRef.current = tableNum;
+  }, [tableNum]);
 
   const tableUrl =
     tableNum !== null
-      ? buildTableQrUrl(window.location.origin, window.location.pathname, tableNum)
+      ? buildTableQrUrl(publicLocation().origin, publicLocation().pathname, tableNum)
       : '';
 
   async function handleCopy() {
@@ -52,12 +65,7 @@ export default function TableQrSheet({
         `Table ${tableNum} par scan karo aur seedha order bhejo`
       );
       if (dataUrl) {
-        const link = document.createElement('a');
-        link.href = dataUrl;
-        link.download = `panda-momo-table-${tableNum}-qr.png`;
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
+        if (!(await saveFile(`panda-momo-table-${tableNum}-qr.png`, dataUrl))) return;
         showSakugaToast(`Table ${tableNum} QR PNG download ho gaya!`, 'green', 'SAVED!');
       }
     } catch {
