@@ -44,3 +44,30 @@ jobs:
           name: panda-momo-${{ matrix.app }}-apk
           path: android-${{ matrix.app }}/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+
+  release:
+    # Publishes both APKs as direct downloads (public repo: anyone can fetch them).
+    needs: apk
+    if: github.ref == 'refs/heads/apk-apps'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: apks
+      - name: Publish APKs to the apk-test release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cp apks/panda-momo-admin-apk/app-debug.apk panda-momo-admin.apk
+          cp apks/panda-momo-user-apk/app-debug.apk panda-momo-user.apk
+          if gh release view apk-test >/dev/null 2>&1; then
+            gh release upload apk-test panda-momo-admin.apk panda-momo-user.apk --clobber
+          else
+            gh release create apk-test panda-momo-admin.apk panda-momo-user.apk \
+              --target "$GITHUB_SHA" --prerelease --latest=false \
+              --title "Panda Momo test APKs" \
+              --notes "Debug builds for testing: Admin app and User app."
+          fi
