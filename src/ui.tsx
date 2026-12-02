@@ -955,7 +955,7 @@ export function DeveloperContactButton({
 
   function openModal() {
     setOpen(true);
-    playAnimeSfx('popOpen', { force: true });
+    playAnimeSfx('whoosh', { force: true });
   }
 
   function closeModal() {
@@ -963,10 +963,23 @@ export function DeveloperContactButton({
     playAnimeSfx('popClose', { force: true });
   }
 
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setOpen(false);
+        playAnimeSfx('popClose', { force: true });
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open]);
+
   return (
     <>
       <button
         type="button"
+        data-testid="contact-developer-btn"
         className={[
           'dev-trigger-btn',
           dark ? 'dev-trigger-dark' : '',
@@ -985,10 +998,11 @@ export function DeveloperContactButton({
           <AnimatePresence>
             {open && (
               <motion.div
-                className="modal-backdrop dev-modal-backdrop"
+                className="modal-backdrop dev-modal-backdrop dev-scifi-backdrop"
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
+                exit={{ opacity: 0, transition: { duration: 0.16 } }}
+                transition={{ duration: 0.22 }}
                 onClick={closeModal}
               >
                 <motion.div
@@ -996,65 +1010,168 @@ export function DeveloperContactButton({
                   aria-modal="true"
                   aria-labelledby="dev-modal-title"
                   data-testid="dev-compact-modal"
-                  className={`dev-modal dev-modal-compact ${dark ? 'dark' : ''}`}
-                  initial={{ scale: 0.86, opacity: 0, y: 12 }}
-                  animate={{ scale: 1, opacity: 1, y: 0 }}
-                  exit={{ scale: 0.86, opacity: 0, y: 12 }}
-                  transition={SAKUGA_SPRING}
+                  className="dev-modal dev-scifi-card"
+                  initial={{
+                    opacity: 0,
+                    scaleY: 0.1,
+                    scaleX: 0.78,
+                    y: 26,
+                    rotateX: 24,
+                    filter: 'brightness(2.1) blur(5px)',
+                  }}
+                  animate={{
+                    opacity: 1,
+                    scaleY: 1,
+                    scaleX: 1,
+                    y: 0,
+                    rotateX: 0,
+                    filter: 'brightness(1) blur(0px)',
+                  }}
+                  exit={{
+                    opacity: 0,
+                    scaleY: 0.08,
+                    scaleX: 0.84,
+                    y: 12,
+                    filter: 'brightness(1.8) blur(4px)',
+                    transition: { duration: 0.18, ease: 'easeIn' },
+                  }}
+                  transition={{
+                    type: 'spring',
+                    stiffness: 360,
+                    damping: 25,
+                    mass: 0.72,
+                  }}
                   onClick={(e) => e.stopPropagation()}
                 >
-                  <div className="dev-modal-head">
-                    <div style={{ minWidth: 0 }}>
-                      <span className="dev-badge">DEVELOPER</span>
-                      <h3 id="dev-modal-title" className="dev-modal-title">
-                        xarvind07
-                      </h3>
-                    </div>
+                  {/* Sci-Fi HUD Cyber Grid, Laser Scanline & 4 Corner Brackets */}
+                  <div className="dev-scifi-grid" aria-hidden="true" />
+                  <motion.div
+                    className="dev-scifi-scanline"
+                    aria-hidden="true"
+                    initial={{ top: '-12%', opacity: 0.95 }}
+                    animate={{ top: '112%', opacity: [0.95, 1, 0.3] }}
+                    transition={{ duration: 1.05, ease: [0.22, 1, 0.36, 1] }}
+                  />
+                  <span className="dev-scifi-corner is-tl" aria-hidden="true" />
+                  <span className="dev-scifi-corner is-tr" aria-hidden="true" />
+                  <span className="dev-scifi-corner is-bl" aria-hidden="true" />
+                  <span className="dev-scifi-corner is-br" aria-hidden="true" />
+
+                  {/* Top Cyber Telemetry Bar */}
+                  <motion.div
+                    className="dev-scifi-topbar"
+                    initial={{ opacity: 0, y: -6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ delay: 0.08, duration: 0.22 }}
+                  >
+                    <span className="dev-scifi-status">
+                      <span className="dev-scifi-pulse-dot" aria-hidden="true" />
+                      <span>HOLO-LINK ACTIVE · ID-07</span>
+                    </span>
                     <button
                       type="button"
-                      className={dark ? 'btn-ghost-dark dev-close-mini' : 'sheet-close dev-close-mini'}
+                      className="dev-scifi-close"
                       aria-label="Developer info band karo"
                       onClick={closeModal}
                     >
-                      <X size={14} strokeWidth={2.5} aria-hidden="true" />
+                      <X size={15} strokeWidth={2.5} aria-hidden="true" />
                     </button>
-                  </div>
+                  </motion.div>
 
-                  <div className="dev-info-list">
-                    {rows.map(({ key, Icon, label, value, copyVal, href, accent }) => (
-                      <div key={key} className="dev-info-row">
-                        <div className="dev-info-meta">
-                          <span className="dev-info-icon" aria-hidden="true">
-                            <Icon size={13} strokeWidth={2.2} />
+                  {/* Holographic Core Identity Header */}
+                  <motion.div
+                    className="dev-scifi-hero"
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ delay: 0.12, duration: 0.26 }}
+                  >
+                    <div className="dev-scifi-orb" aria-hidden="true">
+                      <span className="dev-scifi-ring is-outer" />
+                      <span className="dev-scifi-ring is-inner" />
+                      <span className="dev-scifi-core">
+                        <Code2 size={20} strokeWidth={2.3} />
+                      </span>
+                    </div>
+
+                    <div className="dev-scifi-id-block">
+                      <span className="dev-scifi-role">SYSTEM ARCHITECT · DEVELOPER</span>
+                      <h3 id="dev-modal-title" className="dev-scifi-name">
+                        xarvind07
+                      </h3>
+                      <span className="dev-scifi-sub">
+                        Custom Web Apps · Smart Cafe OS · UI Engineering
+                      </span>
+                    </div>
+                  </motion.div>
+
+                  {/* Staggered Cyber Contact Uplink Rows */}
+                  <div className="dev-scifi-list">
+                    {rows.map(({ key, Icon, label, value, copyVal, href, accent }, idx) => (
+                      <motion.div
+                        key={key}
+                        className={`dev-scifi-row ${accent || ''}`}
+                        initial={{ opacity: 0, x: -16 }}
+                        animate={{ opacity: 1, x: 0 }}
+                        transition={{
+                          delay: 0.16 + idx * 0.065,
+                          type: 'spring',
+                          stiffness: 380,
+                          damping: 26,
+                        }}
+                      >
+                        <div className="dev-scifi-row-left">
+                          <span className="dev-scifi-icon" aria-hidden="true">
+                            <Icon size={15} strokeWidth={2.2} />
                           </span>
-                          <strong className="dev-info-val">{value}</strong>
+                          <div className="dev-scifi-row-text">
+                            <span className="dev-scifi-channel">{label}</span>
+                            <strong className="dev-scifi-val">{value}</strong>
+                          </div>
                         </div>
-                        <div className="dev-info-actions">
+
+                        <div className="dev-scifi-actions">
                           <button
                             type="button"
-                            className="dev-mini-btn"
+                            className={`dev-scifi-btn ${copiedKey === key ? 'is-copied' : ''}`}
                             aria-label={`Copy ${label}`}
                             onClick={() => handleCopy(copyVal, key, label)}
                           >
                             {copiedKey === key ? (
-                              <Check size={12} strokeWidth={2.6} aria-hidden="true" />
+                              <Check size={13} strokeWidth={2.6} aria-hidden="true" />
                             ) : (
-                              <Copy size={12} strokeWidth={2.2} aria-hidden="true" />
+                              <Copy size={13} strokeWidth={2.2} aria-hidden="true" />
                             )}
                           </button>
                           <a
                             href={href}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className={`dev-mini-link ${accent || ''}`}
+                            className={`dev-scifi-link ${accent || ''}`}
                             aria-label={`Open ${label}`}
                           >
-                            <ExternalLink size={12} strokeWidth={2.3} aria-hidden="true" />
+                            <span>Open</span>
+                            <ExternalLink size={12} strokeWidth={2.4} aria-hidden="true" />
                           </a>
                         </div>
-                      </div>
+                      </motion.div>
                     ))}
                   </div>
+
+                  {/* Bottom Telemetry Footer */}
+                  <motion.div
+                    className="dev-scifi-foot"
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    transition={{ delay: 0.34, duration: 0.24 }}
+                  >
+                    <span className="dev-scifi-foot-code">ENCRYPTED UPLINK // READY</span>
+                    <span className="dev-scifi-bars" aria-hidden="true">
+                      <span />
+                      <span />
+                      <span />
+                      <span />
+                    </span>
+                  </motion.div>
                 </motion.div>
               </motion.div>
             )}

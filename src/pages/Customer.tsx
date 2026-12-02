@@ -1951,7 +1951,7 @@ export default function Customer({ initialTable }: { initialTable: number | null
                             delay: Math.min(index, 5) * 0.04,
                           }}
                         >
-                          {/* Large Appetizing Food Photo Header with Overlay Badges */}
+                          {/* Full-Bleed Appetizing Food Photo with Overlay Badges */}
                           <div className="menu-card-media">
                             <button
                               type="button"
@@ -3260,18 +3260,55 @@ export default function Customer({ initialTable }: { initialTable: number | null
             >
               <div className="sheet-handle" />
               <div className="sheet-head">
-                <div>
-                  <span className="customizer-kicker">{detailItem.cat} · {detailItem.section}</span>
+                <div className="customizer-head-info">
+                  <div className="customizer-head-badges">
+                    <span className="menu-veg-dot" title="Pure Veg" aria-hidden="true">
+                      <span />
+                    </span>
+                    <span className="customizer-kicker">{detailItem.cat} · {detailItem.section}</span>
+                    {isBestsellerDish(detailItem) && (
+                      <span className="menu-bestseller-pill">
+                        <Star size={10} strokeWidth={2.6} aria-hidden="true" />
+                        <span>Bestseller</span>
+                      </span>
+                    )}
+                  </div>
                   <h2>{detailItem.name}</h2>
                 </div>
-                <button
-                  type="button"
-                  className="sheet-close"
-                  aria-label="Band karo"
-                  onClick={() => setDetailItem(null)}
-                >
-                  <X size={16} strokeWidth={2.4} aria-hidden="true" />
-                </button>
+                <div className="customizer-head-actions">
+                  {(() => {
+                    const isFav = favIds.includes(detailItem.id);
+                    return (
+                      <button
+                        type="button"
+                        data-testid={`fav-btn-${detailItem.id}`}
+                        aria-label={
+                          isFav
+                            ? `Remove ${detailItem.name} from favorites`
+                            : `Save ${detailItem.name} to favorites`
+                        }
+                        aria-pressed={isFav}
+                        className={`sheet-fav-btn ${isFav ? 'is-fav' : ''}`}
+                        onClick={() => toggleFavoriteDish(detailItem.id, detailItem.name)}
+                      >
+                        <Heart
+                          size={15}
+                          strokeWidth={2.3}
+                          fill={isFav ? 'currentColor' : 'none'}
+                          aria-hidden="true"
+                        />
+                      </button>
+                    );
+                  })()}
+                  <button
+                    type="button"
+                    className="sheet-close"
+                    aria-label="Band karo"
+                    onClick={() => setDetailItem(null)}
+                  >
+                    <X size={16} strokeWidth={2.4} aria-hidden="true" />
+                  </button>
+                </div>
               </div>
 
               <div className="customizer-top-layout">

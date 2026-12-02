@@ -14,6 +14,7 @@ import {
   KeyRound,
   LayoutGrid,
   Lock,
+  Menu,
   Pause,
   Play,
   QrCode,
@@ -97,7 +98,24 @@ export default function Landing() {
   // Full-Menu Auto-Swipe Carousel State
   const [deckIdx, setDeckIdx] = useState(0);
   const [autoSwipePaused, setAutoSwipePaused] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const swiperTrackRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!mobileNavOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileNavOpen(false);
+    };
+    const onResize = () => {
+      if (window.innerWidth >= 1024) setMobileNavOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('resize', onResize);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('resize', onResize);
+    };
+  }, [mobileNavOpen]);
 
   const safeHeroIdx = availDishes.length > 0 ? heroSlideIdx % availDishes.length : 0;
   const activeHeroDish: MenuItem | undefined = availDishes[safeHeroIdx];
@@ -316,8 +334,142 @@ export default function Landing() {
               <span>Open Menu</span>
               <ArrowRight size={14} strokeWidth={2.3} aria-hidden="true" />
             </a>
+            <button
+              type="button"
+              className={`landing-mobile-menu-btn ${mobileNavOpen ? 'is-open' : ''}`}
+              data-testid="landing-mobile-menu-btn"
+              aria-label={mobileNavOpen ? 'Navigation menu band karo' : 'Navigation menu kholo'}
+              aria-expanded={mobileNavOpen}
+              aria-controls="landing-mobile-drawer"
+              onClick={() => setMobileNavOpen((prev) => !prev)}
+            >
+              {mobileNavOpen ? (
+                <X size={20} strokeWidth={2.4} aria-hidden="true" />
+              ) : (
+                <Menu size={20} strokeWidth={2.4} aria-hidden="true" />
+              )}
+            </button>
           </div>
         </div>
+
+        {/* Responsive Mobile & Tablet Navigation Drawer */}
+        <AnimatePresence>
+          {mobileNavOpen && (
+            <>
+              <motion.div
+                className="landing-mobile-backdrop"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.16 }}
+                onClick={() => setMobileNavOpen(false)}
+                aria-hidden="true"
+              />
+              <motion.nav
+                id="landing-mobile-drawer"
+                data-testid="landing-mobile-drawer"
+                className="landing-mobile-drawer"
+                aria-label="Mobile navigation"
+                initial={{ opacity: 0, y: -12 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -10 }}
+                transition={{ duration: 0.2, ease: EASE_OUT }}
+              >
+                <div className="landing-mobile-drawer-links">
+                  <a
+                    href="#/m"
+                    className="landing-mobile-link"
+                    onClick={() => setMobileNavOpen(false)}
+                  >
+                    <UtensilsCrossed size={17} strokeWidth={2.2} aria-hidden="true" />
+                    <span>Guest Menu</span>
+                    <ArrowRight size={15} strokeWidth={2.2} className="landing-mobile-link-arrow" aria-hidden="true" />
+                  </a>
+                  <a
+                    href="#/admin"
+                    className="landing-mobile-link"
+                    onClick={() => setMobileNavOpen(false)}
+                  >
+                    <ShieldCheck size={17} strokeWidth={2.2} aria-hidden="true" />
+                    <span>Admin CRM</span>
+                    <ArrowRight size={15} strokeWidth={2.2} className="landing-mobile-link-arrow" aria-hidden="true" />
+                  </a>
+
+                  {hasStaffAccess ? (
+                    <>
+                      <a
+                        href="#/staff"
+                        className="landing-mobile-link"
+                        onClick={() => setMobileNavOpen(false)}
+                      >
+                        <LayoutGrid size={17} strokeWidth={2.2} aria-hidden="true" />
+                        <span>Floor Map</span>
+                        <ArrowRight size={15} strokeWidth={2.2} className="landing-mobile-link-arrow" aria-hidden="true" />
+                      </a>
+                      <a
+                        href="#/kitchen"
+                        className="landing-mobile-link"
+                        onClick={() => setMobileNavOpen(false)}
+                      >
+                        <Flame size={17} strokeWidth={2.2} aria-hidden="true" />
+                        <span>Kitchen Display</span>
+                        <ArrowRight size={15} strokeWidth={2.2} className="landing-mobile-link-arrow" aria-hidden="true" />
+                      </a>
+                      <a
+                        href="#/owner"
+                        className="landing-mobile-link"
+                        onClick={() => setMobileNavOpen(false)}
+                      >
+                        <BarChart3 size={17} strokeWidth={2.2} aria-hidden="true" />
+                        <span>Owner Reports</span>
+                        <ArrowRight size={15} strokeWidth={2.2} className="landing-mobile-link-arrow" aria-hidden="true" />
+                      </a>
+                      {!isAdminSession && (
+                        <button
+                          type="button"
+                          className="landing-mobile-link is-action"
+                          onClick={() => {
+                            setMobileNavOpen(false);
+                            handleLockStaffCode();
+                          }}
+                        >
+                          <Lock size={17} strokeWidth={2.2} aria-hidden="true" />
+                          <span>Lock Staff Access</span>
+                        </button>
+                      )}
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      className="landing-mobile-link is-action"
+                      onClick={() => {
+                        setMobileNavOpen(false);
+                        setStaffCodeErr('');
+                        setCodeModalOpen(true);
+                      }}
+                    >
+                      <KeyRound size={17} strokeWidth={2.2} aria-hidden="true" />
+                      <span>Staff Code</span>
+                      <ArrowRight size={15} strokeWidth={2.2} className="landing-mobile-link-arrow" aria-hidden="true" />
+                    </button>
+                  )}
+                </div>
+
+                <div className="landing-mobile-drawer-footer">
+                  <a
+                    href="#/m"
+                    className="btn big landing-mobile-drawer-cta"
+                    onClick={() => setMobileNavOpen(false)}
+                  >
+                    <UtensilsCrossed size={16} strokeWidth={2.3} aria-hidden="true" />
+                    <span>Open Guest Menu</span>
+                    <ArrowRight size={16} strokeWidth={2.4} aria-hidden="true" />
+                  </a>
+                </div>
+              </motion.nav>
+            </>
+          )}
+        </AnimatePresence>
       </header>
 
       <main className="landing-body">
@@ -420,7 +572,6 @@ export default function Landing() {
             <div className="landing-hero-slide-topbar">
               <div className="landing-hero-slide-badges">
                 <span className="landing-hero-live-pill">
-                  <span className="landing-hero-live-dot" aria-hidden="true" />
                   <span>
                     {activeHeroDish
                       ? `${getCatEmoji(activeHeroDish.cat)} ${activeHeroDish.cat || 'Signature'}`
@@ -436,9 +587,6 @@ export default function Landing() {
               </div>
 
               <div className="landing-hero-nav-group">
-                <span className="landing-hero-counter tabular-nums">
-                  {availDishes.length > 0 ? `${safeHeroIdx + 1}/${availDishes.length}` : '1/1'}
-                </span>
                 <button
                   type="button"
                   className="landing-hero-arrow-btn"
@@ -532,24 +680,21 @@ export default function Landing() {
                 )}
               </div>
 
-              {/* Progress Dots Bar */}
+              {/* Clean Single-Row Progress Bar + Order CTA */}
               {availDishes.length > 1 && (
-                <div className="landing-hero-dots-row" role="tablist" aria-label="Featured dishes">
-                  <div className="landing-hero-dots">
-                    {availDishes.map((dish, idx) => (
-                      <button
-                        key={dish.id}
-                        type="button"
-                        role="tab"
-                        aria-selected={idx === safeHeroIdx}
-                        aria-label={`Show ${dish.name}`}
-                        className={`landing-hero-dot ${idx === safeHeroIdx ? 'is-active' : ''}`}
-                        onClick={() => {
-                          setHeroDir(idx >= safeHeroIdx ? 1 : -1);
-                          setHeroSlideIdx(idx);
+                <div className="landing-hero-dots-row">
+                  <div className="landing-hero-progress-wrap" aria-label={`Dish ${safeHeroIdx + 1} of ${availDishes.length}`}>
+                    <span className="landing-hero-step-label tabular-nums">
+                      {safeHeroIdx + 1} / {availDishes.length}
+                    </span>
+                    <div className="landing-hero-progress-track" aria-hidden="true">
+                      <span
+                        className="landing-hero-progress-fill"
+                        style={{
+                          width: `${((safeHeroIdx + 1) / availDishes.length) * 100}%`,
                         }}
                       />
-                    ))}
+                    </div>
                   </div>
                   <a href="#/m" className="landing-hero-order-chip">
                     <span>Order Now</span>
@@ -577,7 +722,7 @@ export default function Landing() {
               </span>
               <h2 id="auto-dish-swiper-heading">Garma-Garam Signature Dishes</h2>
               <p className="landing-section-sub">
-                Saari dishes apne-aap swipe ho rahi hain — kisi bhi dish par tap karke direct Guest Menu me order lagayein.
+                Saari dishes apne-aap swipe ho rahi hain — kisi bhi dish par tap karke direct Guest Menu me order lagayein, ya hold karke full-screen preview dekhein.
               </p>
             </div>
 
@@ -678,7 +823,7 @@ export default function Landing() {
                         <img
                           src={dish.img}
                           alt={dish.name}
-                          loading="lazy"
+                          decoding="async"
                           referrerPolicy="no-referrer"
                           onError={() =>
                             setFailedDishImgs((prev) => ({ ...prev, [dish.id]: true }))
@@ -701,10 +846,6 @@ export default function Landing() {
                           </span>
                         )}
                       </div>
-
-                      <div className="landing-dish-price-float tabular-nums">
-                        {fmt(dish.price)}
-                      </div>
                     </div>
 
                     <div className="landing-dish-slide-body">
@@ -712,6 +853,9 @@ export default function Landing() {
                         <h3 className="landing-dish-slide-title">
                           <span>{dish.emoji}</span> {dish.name}
                         </h3>
+                        <span className="landing-dish-inline-price tabular-nums">
+                          {fmt(dish.price)}
+                        </span>
                       </div>
                       <p className="landing-dish-slide-desc">{dish.desc}</p>
 
@@ -731,25 +875,6 @@ export default function Landing() {
               })}
             </div>
           </div>
-
-          {/* Continuous Infinite Auto-Gliding Dish Marquee Ribbon */}
-          {availDishes.length > 0 && (
-            <div className="landing-dish-marquee-wrap" aria-label="Continuous dish ticker">
-              <div className={`landing-dish-marquee-track ${autoSwipePaused ? 'is-paused' : ''}`}>
-                {[...availDishes, ...availDishes].map((dish, i) => (
-                  <a
-                    key={`${dish.id}-ticker-${i}`}
-                    href="#/m"
-                    className="landing-dish-ticker-pill"
-                  >
-                    <span className="landing-dish-ticker-emoji">{dish.emoji}</span>
-                    <span className="landing-dish-ticker-name">{dish.name}</span>
-                    <span className="landing-dish-ticker-price tabular-nums">{fmt(dish.price)}</span>
-                  </a>
-                ))}
-              </div>
-            </div>
-          )}
         </section>
 
         {/* Single Master QR Standee Showcase */}
@@ -1046,41 +1171,20 @@ export default function Landing() {
               })
             ) : (
               <motion.div
-                className="bento-card"
-                style={{
-                  gridColumn: '1 / -1',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: 16,
-                  flexWrap: 'wrap',
-                  padding: '18px 22px',
-                }}
+                className="bento-card landing-staff-lock-card"
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.24, delay: 0.22, ease: EASE_OUT }}
               >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                  <div
-                    style={{
-                      width: 40,
-                      height: 40,
-                      borderRadius: 12,
-                      background: 'rgba(217, 78, 40, 0.12)',
-                      color: 'var(--flame, #D94E28)',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      flexShrink: 0,
-                    }}
-                  >
-                    <KeyRound size={18} strokeWidth={2.3} aria-hidden="true" />
+                <div className="landing-staff-lock-info">
+                  <div className="landing-staff-lock-icon" aria-hidden="true">
+                    <KeyRound size={18} strokeWidth={2.3} />
                   </div>
-                  <div>
-                    <div style={{ fontWeight: 800, fontSize: 15 }}>
+                  <div className="landing-staff-lock-copy">
+                    <div className="landing-staff-lock-title">
                       Staff Operations Locked (Unique Code Protected)
                     </div>
-                    <div style={{ fontSize: 13, opacity: 0.78 }}>
+                    <div className="landing-staff-lock-sub">
                       Staff options dekhne ke liye Admin ka set kiya gaya Unique Code daalo.
                     </div>
                   </div>
@@ -1088,7 +1192,7 @@ export default function Landing() {
 
                 <form
                   onSubmit={handleUnlockStaffCode}
-                  style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}
+                  className="landing-staff-lock-form"
                 >
                   <label htmlFor="landing-inline-staff-code" className="sr-only">
                     Staff Unique Access Code
@@ -1096,29 +1200,23 @@ export default function Landing() {
                   <input
                     id="landing-inline-staff-code"
                     type="password"
-                    className="input"
+                    className="input landing-staff-lock-input"
                     value={staffCodeInput}
                     onChange={(e) => {
                       setStaffCodeInput(e.target.value);
                       if (staffCodeErr) setStaffCodeErr('');
                     }}
                     placeholder="Enter Unique Code"
-                    style={{ width: 170, padding: '8px 12px', fontSize: 13.5 }}
                     autoComplete="off"
                   />
-                  <button type="submit" className="btn btn-sm">
+                  <button type="submit" className="btn btn-sm landing-staff-lock-btn">
                     <Unlock size={14} strokeWidth={2.3} aria-hidden="true" />
                     <span>Unlock Staff</span>
                   </button>
                   {staffCodeErr && (
                     <span
                       role="alert"
-                      style={{
-                        color: '#DC2626',
-                        fontSize: 12.5,
-                        fontWeight: 700,
-                        width: '100%',
-                      }}
+                      className="landing-staff-lock-err"
                     >
                       {staffCodeErr}
                     </span>
