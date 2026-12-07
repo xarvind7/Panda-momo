@@ -483,8 +483,76 @@ function createCompressionMiddleware() {
 async function startServer() {
   const app = express();
   app.disable('x-powered-by');
+  app.use((req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    const proto = String(req.headers['x-forwarded-proto'] || req.protocol || '');
+    if (proto.includes('https')) {
+      res.setHeader(
+        'Strict-Transport-Security',
+        'max-age=31536000; includeSubDomains'
+      );
+    }
+    next();
+  });
   app.use(createCompressionMiddleware());
   app.use(express.json({ limit: '6mb' }));
+
+  const resolveRequestOrigin = (req: Request): string => {
+    const envUrl = (process.env.APP_URL || '').trim().replace(/\/+$/, '');
+    if (envUrl) return envUrl;
+    const host = String(req.headers['x-forwarded-host'] || req.headers.host || '');
+    if (!host || host.startsWith('localhost') || host.startsWith('127.0.0.1')) {
+      return 'https://ais-pre-mx3wpdl5uysyzskef2slxy-429441342401.asia-southeast1.run.app';
+    }
+    return `https://${host}`;
+  };
+
+  app.get('/robots.txt', (req, res) => {
+    const origin = resolveRequestOrigin(req);
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.send(
+      [
+        '# robots.txt for Panda Momo & Chaipanda Rajnagar (Digital Restro)',
+        'User-agent: *',
+        'Allow: /',
+        'Allow: /menu',
+        'Allow: /m',
+        'Disallow: /api/',
+        'Disallow: /admin',
+        'Disallow: /staff',
+        'Disallow: /kitchen',
+        'Disallow: /owner',
+        '',
+        `Sitemap: ${origin}/sitemap.xml`,
+        '',
+      ].join('\n')
+    );
+  });
+
+  app.get('/sitemap.xml', (req, res) => {
+    const origin = resolveRequestOrigin(req);
+    const lastmod = new Date(db.updatedAt || Date.now()).toISOString().slice(0, 10);
+    res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.send(`<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url>
+    <loc>${origin}/</loc>
+    <lastmod>${lastmod}</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>1.0</priority>
+  </url>
+  <url>
+    <loc>${origin}/menu</loc>
+    <lastmod>${lastmod}</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.9</priority>
+  </url>
+</urlset>
+`);
+  });
 
   // KeepAlive ping for SSE clients every 25s
   const pingTimer = setInterval(() => {
@@ -507,6 +575,85 @@ async function startServer() {
       supabase: supabaseStatus,
       serverTime: Date.now(),
     });
+  });
+
+  app.get('/api/boot-brand.js', (_req, res) => {
+    res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-store');
+    const nameJson = JSON.stringify(db.state.brandName || 'Panda Momo');
+    const logoJson = JSON.stringify(db.state.brandLogo || '');
+    res.send(
+      `if (typeof window !== 'undefined' && typeof window.__applyBootBrand === 'function') { window.__applyBootBrand(${nameJson}, ${logoJson}); }\n`
+    );
+  });
+
+  app.get('/manifest.webmanifest', (_req, res) => {
+    const brand = (db.state.brandName || 'Panda Momo').trim() || 'Panda Momo';
+    const shortName = brand.length <= 12 ? brand : brand.slice(0, 12).trim();
+    res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.send(
+      JSON.stringify(
+        {
+          id: '/',
+          name: `${brand} — Smart Cafe & QR Ordering App`,
+          short_name: shortName,
+          description: `${brand} — Restaurant OS with QR mobile menu, live order tracker, kitchen display, waiter floor map, owner reports, and admin CRM.`,
+          theme_color: '#1B1A4A',
+          background_color: '#0B0E1A',
+          display: 'standalone',
+          orientation: 'portrait-primary',
+          start_url: '/',
+          scope: '/',
+          categories: ['food', 'business', 'lifestyle'],
+          icons: [
+            {
+              src: '/pwa-192x192.png',
+              sizes: '192x192',
+              type: 'image/png',
+              purpose: 'any',
+            },
+            {
+              src: '/pwa-512x512.png',
+              sizes: '512x512',
+              type: 'image/png',
+              purpose: 'any',
+            },
+            {
+              src: '/pwa-maskable-512x512.png',
+              sizes: '512x512',
+              type: 'image/png',
+              purpose: 'maskable',
+            },
+          ],
+          shortcuts: [
+            {
+              name: 'Guest QR Menu',
+              short_name: 'Menu',
+              description: 'Order steaming momos & kulhad chai',
+              url: '/#/m',
+              icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
+            },
+            {
+              name: 'Admin CRM Suite',
+              short_name: 'Admin CRM',
+              description: 'Manage orders, guests, loyalty & analytics',
+              url: '/#/admin',
+              icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
+            },
+            {
+              name: 'Kitchen Display (KDS)',
+              short_name: 'Kitchen',
+              description: 'Live kitchen prep queue & timers',
+              url: '/#/kitchen',
+              icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
+            },
+          ],
+        },
+        null,
+        2
+      )
+    );
   });
 
   app.get('/api/state', (_req, res) => {

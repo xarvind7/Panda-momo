@@ -45,10 +45,10 @@ import {
   type Line,
 } from './data';
 
-test('seed menu has 20 items (including Momo, Kurkure Momo, Fry Momo, Pizza), dish photos for all items, and Doodh starts low (<25%)', () => {
+test('seed menu has 32 items (including expanded Momos, Pizza, Chai, Snacks, Maggi, Cold & Meetha), dish photos for all items, and Doodh starts low (<25%)', () => {
   const seed = makeSeed(true, 1_700_000_000_000);
-  assert.equal(seed.menu.length, 20);
-  for (const id of ['momo', 'kurkuremomo', 'frymomo', 'pizza']) {
+  assert.equal(seed.menu.length, 32);
+  for (const id of ['momo', 'kurkuremomo', 'frymomo', 'pizza', 'paneermomo', 'cheesemomo', 'paneerpizza']) {
     const found = seed.menu.find((m) => m.id === id);
     assert.ok(found, `missing signature dish ${id}`);
     assert.equal(found.cat, 'Momos & Pizza');

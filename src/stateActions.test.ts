@@ -223,5 +223,54 @@ describe('stateActions authoritative reducer', () => {
     const normFallback = normalizeState({ ...updated.state, staffAccessCode: '' }, false);
     assert.equal(normFallback.staffAccessCode, '2026');
   });
+
+  it('validates and updates restaurant brandName and brandLogo from Admin', () => {
+    const base = makeSeed(false, 1700000000000);
+    assert.equal(base.brandName, 'Panda Momo');
+    assert.equal(base.brandLogo, '');
+
+    // Empty name is rejected
+    const invalidEmpty = applyStoreAction(base, {
+      type: 'updateBranding',
+      payload: { rawName: ' ', rawLogo: '' },
+    });
+    assert.equal(invalidEmpty.changed, false);
+    assert.ok(invalidEmpty.error);
+
+    // Invalid logo URL is rejected
+    const invalidLogo = applyStoreAction(base, {
+      type: 'updateBranding',
+      payload: { rawName: 'Chaipanda Rajnagar', rawLogo: 'javascript:alert(1)' },
+    });
+    assert.equal(invalidLogo.changed, false);
+    assert.ok(invalidLogo.error);
+
+    // Valid custom restaurant name + uploaded data URL logo updates state
+    const sampleDataUrl = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+    const updated = applyStoreAction(base, {
+      type: 'updateBranding',
+      payload: {
+        rawName: '  Chaipanda   Rajnagar  ',
+        rawLogo: sampleDataUrl,
+      },
+    });
+    assert.equal(updated.changed, true);
+    assert.equal(updated.state.brandName, 'Chaipanda Rajnagar');
+    assert.equal(updated.state.brandLogo, sampleDataUrl);
+
+    // normalizeState preserves custom brandName and brandLogo
+    const normalized = normalizeState(updated.state, false);
+    assert.equal(normalized.brandName, 'Chaipanda Rajnagar');
+    assert.equal(normalized.brandLogo, sampleDataUrl);
+
+    // Resetting logo to empty string restores default Panda Momo mascot while keeping custom name
+    const resetLogo = applyStoreAction(updated.state, {
+      type: 'updateBranding',
+      payload: { rawName: 'Chaipanda Rajnagar', rawLogo: '' },
+    });
+    assert.equal(resetLogo.changed, true);
+    assert.equal(resetLogo.state.brandName, 'Chaipanda Rajnagar');
+    assert.equal(resetLogo.state.brandLogo, '');
+  });
 });
 

@@ -238,6 +238,9 @@ export async function fetchSupabaseState(
         : undefined;
 
     const wifiMeta = metaMap.get('wifi') as WifiConfig | undefined;
+    const brandingMeta = metaMap.get('branding') as
+      | { brandName?: string; brandLogo?: string }
+      | undefined;
     const staffAccessMeta = metaMap.get('staff_access') as { code?: string } | string | undefined;
     const staffAccessCode =
       typeof staffAccessMeta === 'string'
@@ -269,6 +272,8 @@ export async function fetchSupabaseState(
     const stock = byTable.stock.map((r) => r.data as StockItem);
 
     const rawPartial: Partial<State> = {
+      ...(typeof brandingMeta?.brandName === 'string' ? { brandName: brandingMeta.brandName } : {}),
+      ...(typeof brandingMeta?.brandLogo === 'string' ? { brandLogo: brandingMeta.brandLogo } : {}),
       ...(menu.length > 0 ? { menu } : {}),
       ...(hasStateMeta || orders.length > 0 ? { orders } : {}),
       ...(hasStateMeta || calls.length > 0 ? { calls } : {}),
@@ -444,6 +449,7 @@ export async function pushSupabaseState(
       {
         table: 'meta',
         rows: [
+          { id: 'branding', data: { brandName: state.brandName, brandLogo: state.brandLogo } },
           { id: 'tables', data: { items: state.tables } },
           { id: 'wifi', data: state.wifi },
           { id: 'staff_access', data: { code: state.staffAccessCode } },

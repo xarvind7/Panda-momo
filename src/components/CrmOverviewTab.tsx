@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  Armchair,
   ArrowRight,
   BarChart3,
   Bell,
@@ -30,8 +31,10 @@ import {
   isLowStock,
   orderTotal,
   shortId,
+  tableBill,
   tableStatus,
   type State,
+  type TableStatus,
 } from '../data';
 import {
   buildCustomerInsights,
@@ -46,12 +49,22 @@ import { DishThumb } from '../ui';
 import { showSakugaToast } from '../sakuga';
 import type { AdminNavTab } from './CrmCommandPalette';
 
+const FLOOR_STATUS_LABEL: Record<TableStatus, string> = {
+  free: 'Free',
+  ordering: 'Ordering',
+  cooking: 'Cooking',
+  eating: 'Eating',
+  bill: 'Bill Due',
+  help: 'Help Call',
+};
+
 interface CrmOverviewTabProps {
   state: State;
   now: number;
   onNavigateTab: (tab: AdminNavTab) => void;
   onQuickAddMenu: () => void;
   onQuickOrder: () => void;
+  onQuickOrderForTable?: (tableNum: number) => void;
   onOpenCustomerProfile: (phone: string) => void;
   onQuickAddCustomer: () => void;
 }
@@ -62,10 +75,12 @@ export default function CrmOverviewTab({
   onNavigateTab,
   onQuickAddMenu,
   onQuickOrder,
+  onQuickOrderForTable,
   onOpenCustomerProfile,
   onQuickAddCustomer,
 }: CrmOverviewTabProps) {
   const [chartMode, setChartMode] = useState<'revenue' | 'orders'>('revenue');
+  const activeBrand = (state.brandName || BRAND).trim() || BRAND;
 
   const sortedTables = useMemo(
     () => [...state.tables].sort((a, b) => a.num - b.num),
@@ -211,7 +226,7 @@ export default function CrmOverviewTab({
       {/* Executive Action Hero */}
       <section className="crm-hero">
         <div style={{ minWidth: 0 }}>
-          <h1 className="crm-hero-title">{BRAND} Operations Command</h1>
+          <h1 className="crm-hero-title">{state.brandName || BRAND} Operations Command</h1>
           <p className="dark-sub" style={{ marginTop: 4 }}>
             <span className="tabular-nums">{occupiedTableCount}/{sortedTables.length}</span> tables active
             <span aria-hidden="true"> · </span>
@@ -349,6 +364,80 @@ export default function CrmOverviewTab({
             {state.reviews.length} reviews · {state.menu.length} menu items
           </div>
         </button>
+      </section>
+
+      {/* Interactive Live Floor Command Matrix */}
+      <section
+        className="d-card crm-floor-command-card"
+        data-testid="crm-live-floor-command"
+        aria-label="Live floor command matrix"
+      >
+        <div className="crm-section-head">
+          <div>
+            <h2 className="icon-heading">
+              <Armchair size={18} strokeWidth={2.2} style={{ color: 'var(--gold)' }} aria-hidden="true" />
+              <span>Live Floor Command Matrix</span>
+            </h2>
+            <p className="dark-sub">
+              Kisi bhi table par click karke seedha POS order jodein ·{' '}
+              <span className="tabular-nums">
+                {sortedTables.length - occupiedTableCount} Free · {occupiedTableCount} Active
+              </span>
+            </p>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="btn-ghost-dark btn-xs"
+              onClick={() => onNavigateTab('tables')}
+            >
+              <span>Manage Tables</span>
+              <ArrowRight size={13} strokeWidth={2.2} aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+
+        <div className="crm-floor-matrix-grid">
+          {sortedTables.map((tbl) => {
+            const st = tableStatus(state, tbl.num);
+            const bill = tableBill(state, tbl.num);
+            const guestOnTable = (state.customers || []).find((c) => c.table === tbl.num);
+            return (
+              <button
+                key={tbl.num}
+                type="button"
+                data-testid={`crm-floor-tile-t${tbl.num}`}
+                className={`crm-floor-tile st-floor-${st}`}
+                onClick={() => {
+                  if (onQuickOrderForTable) {
+                    onQuickOrderForTable(tbl.num);
+                  } else {
+                    onQuickOrder();
+                  }
+                }}
+                aria-label={`Table ${tbl.num}, status ${FLOOR_STATUS_LABEL[st]}${bill > 0 ? `, open bill ${fmt(bill)}` : ''}`}
+              >
+                <div className="crm-inline-between" style={{ width: '100%' }}>
+                  <strong className="crm-floor-num tabular-nums">T{tbl.num}</strong>
+                  <span className={`crm-floor-status st-txt-${st === 'free' ? 'eating' : st === 'help' || st === 'bill' ? 'cooking' : st}`}>
+                    {FLOOR_STATUS_LABEL[st]}
+                  </span>
+                </div>
+                <div className="crm-floor-meta tabular-nums">
+                  {bill > 0 ? (
+                    <strong style={{ color: 'var(--gold)' }}>{fmt(bill)}</strong>
+                  ) : (
+                    <span className="dark-sub">Ready</span>
+                  )}
+                  <span className="dark-sub">· {tbl.waiter}</span>
+                </div>
+                {guestOnTable && st !== 'free' && (
+                  <div className="crm-floor-guest">{guestOnTable.name}</div>
+                )}
+              </button>
+            );
+          })}
+        </div>
       </section>
 
       {/* Analytics Row: Interactive Hourly Trend + Top Dishes & Category Mix */}
@@ -648,7 +737,7 @@ export default function CrmOverviewTab({
                         <span className={`crm-tier-txt tier-${item.tier}`}>{item.tierLabel}</span>
                       </div>
                       <div className="dark-sub tabular-nums">
-                        {item.customer.visits} visits · {item.loyaltyPoints} pts ·{' '}
+                        {item.customer.visits} visits · {item.loyaltyPoints} pts · Score {item.engagementScore}/100 ·{' '}
                         {formatRelativeVisit(item.customer.lastVisitAt, now)}
                       </div>
                     </div>
@@ -695,7 +784,7 @@ export default function CrmOverviewTab({
                       </div>
                     </div>
                     <a
-                      href={buildWhatsAppMessageUrl(item.customer, 'birthday', activePromo)}
+                      href={buildWhatsAppMessageUrl(item.customer, 'birthday', activePromo, activeBrand)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="btn btn-sm btn-green btn-xs"
@@ -721,7 +810,7 @@ export default function CrmOverviewTab({
                       </div>
                     </div>
                     <a
-                      href={buildWhatsAppMessageUrl(item.customer, 'winback', activePromo)}
+                      href={buildWhatsAppMessageUrl(item.customer, 'winback', activePromo, activeBrand)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="btn-ghost-dark btn-xs"

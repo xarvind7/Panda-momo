@@ -11,6 +11,8 @@ interface CrmQuickOrderModalProps {
   onClose: () => void;
   state: State;
   preselectedPhone?: string | null;
+  preselectedTable?: number | null;
+  initialCart?: Record<string, number> | null;
 }
 
 export default function CrmQuickOrderModal({
@@ -18,6 +20,8 @@ export default function CrmQuickOrderModal({
   onClose,
   state,
   preselectedPhone,
+  preselectedTable,
+  initialCart,
 }: CrmQuickOrderModalProps) {
   const sortedTables = useMemo(
     () => [...state.tables].sort((a, b) => a.num - b.num),
@@ -33,11 +37,15 @@ export default function CrmQuickOrderModal({
   );
 
   const [channel, setChannel] = useState<'dine' | 'whatsapp'>('dine');
-  const [tableNum, setTableNum] = useState<number>(() => sortedTables[0]?.num ?? 1);
+  const [tableNum, setTableNum] = useState<number>(
+    () => preselectedTable || matchedPreselected?.table || sortedTables[0]?.num || 1
+  );
   const [customerName, setCustomerName] = useState<string>(matchedPreselected?.name || '');
   const [customerPhone, setCustomerPhone] = useState<string>(matchedPreselected?.phone || '');
   const [menuSearch, setMenuSearch] = useState('');
-  const [cart, setCart] = useState<Record<string, number>>({});
+  const [cart, setCart] = useState<Record<string, number>>(() =>
+    initialCart && Object.keys(initialCart).length > 0 ? { ...initialCart } : {}
+  );
   const [err, setErr] = useState('');
 
   const availableMenu = useMemo(() => {

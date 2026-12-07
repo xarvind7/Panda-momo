@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Printer, Receipt, RotateCcw, Scissors, Volume2, VolumeX } from 'lucide-react';
 import QRCode from 'qrcode';
 import { BRAND, fmt, type PaidReceipt } from './data';
+import { useStore } from './store';
 
 type PrinterPhase = 'printing' | 'printed' | 'tearing' | 'torn';
 
@@ -125,9 +126,12 @@ export default function ReceiptPrinter({
 
   const barcodeBars = useMemo(() => buildBarcodeBars(txnId), [txnId]);
 
+  const state = useStore();
+  const brandName = (state.brandName || BRAND).trim();
+
   useEffect(() => {
     let alive = true;
-    const payload = `${BRAND} | ${txnId} | Table ${table} | ${fmt(grand)} | ${method}`;
+    const payload = `${brandName} | ${txnId} | Table ${table} | ${fmt(grand)} | ${method}`;
     QRCode.toDataURL(payload, { width: 160, margin: 1 })
       .then((url) => {
         if (alive) setQrUrl(url);
@@ -138,7 +142,7 @@ export default function ReceiptPrinter({
     return () => {
       alive = false;
     };
-  }, [txnId, table, grand, method]);
+  }, [brandName, txnId, table, grand, method]);
 
   // Run the 2.4s stepped thermal printing sequence on mount / receipt change / reprint
   useEffect(() => {
@@ -274,7 +278,7 @@ export default function ReceiptPrinter({
               </div>
 
               <div className="rcpt-header">
-                <div className="rcpt-brand">{BRAND.toUpperCase()}</div>
+                <div className="rcpt-brand">{brandName.toUpperCase()}</div>
                 <div className="rcpt-meta-blue">
                   TABLE {table} · {displayName.toUpperCase()}
                   {displayPhone ? ` · +91 ${displayPhone}` : ''}
@@ -369,7 +373,7 @@ export default function ReceiptPrinter({
               )}
 
               <div className="rcpt-foot-note">
-                Thank you for dining at {BRAND}
+                Thank you for dining at {brandName}
               </div>
 
               {/* Jagged sawtooth paper bottom */}

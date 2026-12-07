@@ -1,6 +1,7 @@
 import {
   addTableToList,
   backfillMenuImages,
+  BRAND,
   byId,
   computePromoDiscount,
   deductStockForLines,
@@ -10,10 +11,12 @@ import {
   DEFAULT_WIFI,
   deleteTableFromList,
   estimateEta,
+  isValidBrandLogoSrc,
   linePrice,
   makeSeed,
   nid,
   round2,
+  sanitizeBrandConfig,
   sanitizePromoOffer,
   sanitizeStaffAccessCode,
   sanitizeWifiConfig,
@@ -74,6 +77,17 @@ export type StoreAction =
     }
   | { type: 'recordCustomerVisit'; payload: { phone: string } }
   | { type: 'deleteCustomerRecord'; payload: { phone: string } }
+  | {
+      type: 'importCustomersBulk';
+      payload: {
+        rows: Array<{
+          name: string;
+          phone: string;
+          tags?: string[];
+          loyaltyPoints?: number;
+        }>;
+      };
+    }
   | {
       type: 'placeOrder';
       payload: {
@@ -152,6 +166,7 @@ export type StoreAction =
   | { type: 'deleteTable'; payload: { num: number } }
   | { type: 'updateWifi'; payload: { rawName: string; rawPassword: string } }
   | { type: 'updateStaffAccessCode'; payload: { rawCode: string } }
+  | { type: 'updateBranding'; payload: { rawName: string; rawLogo: string } }
   | {
       type: 'savePromoOffer';
       payload: {
@@ -177,7 +192,18 @@ export function normalizeState(raw: unknown, demoFallback = true): State {
   const parsed = raw as Partial<State>;
   if (!Array.isArray(parsed.menu) || parsed.menu.length === 0) return fallback;
 
+  const rawBrandName =
+    typeof parsed.brandName === 'string' && parsed.brandName.trim().length >= 2
+      ? parsed.brandName.trim().replace(/\s+/g, ' ').slice(0, 48)
+      : BRAND;
+  const rawBrandLogo =
+    typeof parsed.brandLogo === 'string' && isValidBrandLogoSrc(parsed.brandLogo)
+      ? parsed.brandLogo.trim()
+      : '';
+
   return {
+    brandName: rawBrandName,
+    brandLogo: rawBrandLogo,
     menu: backfillMenuImages(parsed.menu),
     orders: Array.isArray(parsed.orders) ? parsed.orders : [],
     calls: Array.isArray(parsed.calls) ? parsed.calls : [],
@@ -393,6 +419,82 @@ export function applyStoreAction(
           customers: (s.customers || []).filter((c) => c.phone !== action.payload.phone),
         },
         changed: true,
+      };
+    }
+
+    case 'importCustomersBulk': {
+      const rows = Array.isArray(action.payload.rows) ? action.payload.rows : [];
+      if (rows.length === 0) {
+        return {
+          state: s,
+          changed: false,
+          error: 'Import karne ke liye koi valid customer row nahi mili.',
+          meta: { ok: false, added: 0, updated: 0 },
+        };
+      }
+
+      const list = [...(s.customers || [])];
+      const byPhone = new Map<string, CustomerRecord>(list.map((c) => [c.phone, c]));
+      let added = 0;
+      let updated = 0;
+
+      for (const row of rows) {
+        const checked = validateGuestProfile(row.name, row.phone);
+        if (!checked.ok) continue;
+
+        const cleanTags = Array.from(
+          new Set((row.tags || []).map((t) => t.trim()).filter(Boolean))
+        ).slice(0, 8);
+        const pts = Math.max(0, Math.round(Number(row.loyaltyPoints) || 0));
+
+        const existing = byPhone.get(checked.phone);
+        if (existing) {
+          const mergedTags = Array.from(
+            new Set([...(existing.tags || []), ...cleanTags])
+          ).slice(0, 8);
+          byPhone.set(checked.phone, {
+            ...existing,
+            name: checked.name || existing.name,
+            tags: mergedTags,
+            loyaltyPoints:
+              typeof existing.loyaltyPoints === 'number'
+                ? Math.max(existing.loyaltyPoints, pts)
+                : pts,
+          });
+          updated += 1;
+        } else {
+          byPhone.set(checked.phone, {
+            name: checked.name,
+            phone: checked.phone,
+            table: null,
+            visits: 1,
+            firstVisitAt: now,
+            lastVisitAt: now,
+            tags: cleanTags.length > 0 ? cleanTags : ['Regular'],
+            notes: '',
+            birthday: '',
+            loyaltyPoints: pts,
+          });
+          added += 1;
+        }
+      }
+
+      if (added === 0 && updated === 0) {
+        return {
+          state: s,
+          changed: false,
+          error: 'Koi valid 10-digit mobile number nahi mila.',
+          meta: { ok: false, added: 0, updated: 0 },
+        };
+      }
+
+      return {
+        state: {
+          ...s,
+          customers: Array.from(byPhone.values()),
+        },
+        changed: true,
+        meta: { ok: true, added, updated },
       };
     }
 
@@ -1021,6 +1123,20 @@ export function applyStoreAction(
       if (!res.ok) return { state: s, changed: false, error: res.error, meta: res };
       return {
         state: { ...s, staffAccessCode: res.code },
+        changed: true,
+        meta: res,
+      };
+    }
+
+    case 'updateBranding': {
+      const res = sanitizeBrandConfig(action.payload.rawName, action.payload.rawLogo);
+      if (!res.ok) return { state: s, changed: false, error: res.error, meta: res };
+      return {
+        state: {
+          ...s,
+          brandName: res.branding.brandName,
+          brandLogo: res.branding.brandLogo,
+        },
         changed: true,
         meta: res,
       };

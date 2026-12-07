@@ -98,6 +98,7 @@ import {
   toggleMenuAvailable,
   togglePromoActive,
   triggerSupabaseSync,
+  updateBranding,
   updateStaffAccessCode,
   updateStockQty,
   updateWifi,
@@ -306,7 +307,52 @@ function resizePhotoToDataUrl(file: File): Promise<string> {
   });
 }
 
+function resizeLogoToDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('File read error'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Image decode error'));
+      img.onload = () => {
+        const maxDim = 220;
+        let w = img.width || 160;
+        let h = img.height || 160;
+        if (w > maxDim || h > maxDim) {
+          if (w >= h) {
+            h = Math.max(1, Math.round((h * maxDim) / w));
+            w = maxDim;
+          } else {
+            w = Math.max(1, Math.round((w * maxDim) / h));
+            h = maxDim;
+          }
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          reject(new Error('Canvas error'));
+          return;
+        }
+        ctx.clearRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
+        const pngData = canvas.toDataURL('image/png');
+        if (pngData.length <= 160_000) {
+          resolve(pngData);
+        } else {
+          resolve(canvas.toDataURL('image/webp', 0.86));
+        }
+      };
+      img.src = String(reader.result);
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
 export default function Admin() {
+  const storeState = useStore();
+  const activeBrandName = (storeState.brandName || BRAND).trim();
   const [authed, setAuthed] = useState<boolean>(() => hasStoredAdminSession());
   const [pass, setPass] = useState('');
   const [showPass, setShowPass] = useState(false);
@@ -358,7 +404,7 @@ export default function Admin() {
           <span className="crm-eyebrow" style={{ marginTop: 4 }}>
             RESTAURANT CRM
           </span>
-          <h1 style={{ fontSize: 28 }}>{BRAND} Admin</h1>
+          <h1 style={{ fontSize: 28 }}>{activeBrandName} Admin</h1>
           <p className="dark-sub">
             Orders, menu, tables, inventory aur live operations control panel
           </p>
@@ -443,6 +489,8 @@ function AdminDashboard({ onLogout }: { onLogout: () => void }) {
   const [cmdOpen, setCmdOpen] = useState(false);
   const [quickOrderOpen, setQuickOrderOpen] = useState(false);
   const [quickOrderPhone, setQuickOrderPhone] = useState<string | null>(null);
+  const [quickOrderTable, setQuickOrderTable] = useState<number | null>(null);
+  const [quickOrderInitialCart, setQuickOrderInitialCart] = useState<Record<string, number> | null>(null);
 
   // Global Ctrl+K / Cmd+K Command Palette shortcut
   useEffect(() => {
@@ -490,6 +538,15 @@ function AdminDashboard({ onLogout }: { onLogout: () => void }) {
   // QR
   const [copied, setCopied] = useState(false);
   const [copiedTableQr, setCopiedTableQr] = useState<number | null>(null);
+
+  const brandName = (state.brandName || BRAND).trim();
+
+  // Restaurant Brand Name & Logo customization state
+  const [brandNameInput, setBrandNameInput] = useState(() => state.brandName || BRAND);
+  const [brandLogoInput, setBrandLogoInput] = useState(() => state.brandLogo || '');
+  const [brandErr, setBrandErr] = useState('');
+  const [brandSaved, setBrandSaved] = useState(false);
+  const brandLogoFileRef = useRef<HTMLInputElement | null>(null);
 
   // Settings
   const [chimeOn, setChimeOn] = useState(() => isChimeEnabled());
@@ -548,6 +605,11 @@ function AdminDashboard({ onLogout }: { onLogout: () => void }) {
   }
 
   useEffect(() => {
+    setBrandNameInput(state.brandName || BRAND);
+    setBrandLogoInput(state.brandLogo || '');
+  }, [state.brandName, state.brandLogo]);
+
+  useEffect(() => {
     setWifiName(state.wifi.name);
     setWifiPass(state.wifi.password);
   }, [state.wifi.name, state.wifi.password]);
@@ -557,6 +619,50 @@ function AdminDashboard({ onLogout }: { onLogout: () => void }) {
       setStaffCode(state.staffAccessCode);
     }
   }, [state.staffAccessCode]);
+
+  async function handleBrandLogoPick(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const dataUrl = await resizeLogoToDataUrl(file);
+      setBrandLogoInput(dataUrl);
+      setBrandErr('');
+      showSakugaToast('Custom logo load ho gaya — Save Name & Logo dabao!', 'gold', 'LOGO!');
+    } catch {
+      setBrandErr('Logo photo load nahi ho payi. PNG, JPG ya WebP image choose karo.');
+    } finally {
+      if (brandLogoFileRef.current) brandLogoFileRef.current.value = '';
+    }
+  }
+
+  function handleResetDefaultLogo() {
+    setBrandLogoInput('');
+    setBrandErr('');
+    const res = updateBranding(brandNameInput.trim() || brandName, '');
+    if (res.ok) {
+      setBrandSaved(true);
+      showSakugaToast('Default Panda Momo logo restore ho gaya!', 'green', 'DEFAULT!');
+      window.setTimeout(() => setBrandSaved(false), 2400);
+    }
+  }
+
+  function handleSaveBranding(e: React.FormEvent) {
+    e.preventDefault();
+    const res = updateBranding(brandNameInput, brandLogoInput);
+    if (!res.ok) {
+      setBrandErr(res.error);
+      setBrandSaved(false);
+      return;
+    }
+    setBrandErr('');
+    setBrandSaved(true);
+    showSakugaToast(
+      `Restaurant Name "${res.branding.brandName}" & Logo sabhi pages par live update ho gaya!`,
+      'green',
+      'BRANDED!'
+    );
+    window.setTimeout(() => setBrandSaved(false), 2800);
+  }
 
   function handleSaveStaffCode(e: React.FormEvent) {
     e.preventDefault();
@@ -908,7 +1014,7 @@ function AdminDashboard({ onLogout }: { onLogout: () => void }) {
     try {
       const dataUrl = await renderFoodQrStandeePng(
         guestUrl,
-        BRAND,
+        brandName,
         'Table par scan karo aur seedha order bhejo'
       );
       if (!dataUrl) return;
@@ -941,7 +1047,7 @@ function AdminDashboard({ onLogout }: { onLogout: () => void }) {
     try {
       const dataUrl = await renderFoodQrStandeePng(
         url,
-        `${BRAND} · Table ${tableNum}`,
+        `${brandName} · Table ${tableNum}`,
         `Table ${tableNum} par scan karo aur seedha order bhejo`
       );
       if (!dataUrl) return;
@@ -1129,10 +1235,20 @@ function AdminDashboard({ onLogout }: { onLogout: () => void }) {
         <aside className="crm-sidebar noprint" aria-label="Admin CRM navigation">
           <div className="crm-brand-box">
             <Logo size={40} />
-            <div style={{ minWidth: 0 }}>
-              <div className="crm-brand-name">{BRAND}</div>
+            <div style={{ minWidth: 0, flex: 1 }}>
+              <div className="crm-brand-name" data-testid="crm-sidebar-brand-name">{brandName}</div>
               <div className="crm-brand-sub">Admin CRM Suite</div>
             </div>
+            <button
+              type="button"
+              className="crm-brand-edit-btn"
+              data-testid="crm-sidebar-edit-brand-btn"
+              title="Restaurant Name & Logo change karo"
+              aria-label="Edit restaurant name and logo"
+              onClick={() => setTab('settings')}
+            >
+              <Pencil size={13} strokeWidth={2.3} aria-hidden="true" />
+            </button>
           </div>
 
           <div className="crm-sidebar-pulse" aria-label="Today settled sales summary">
@@ -1207,7 +1323,7 @@ function AdminDashboard({ onLogout }: { onLogout: () => void }) {
           {/* Executive Contextual Topbar */}
           <div className="crm-workspace-topbar noprint">
             <div className="crm-breadcrumb">
-              <span className="dark-sub">{BRAND} CRM</span>
+              <span className="dark-sub">{brandName} CRM</span>
               <span className="dark-sub" aria-hidden="true">/</span>
               <strong>{activeNavLabel}</strong>
             </div>
@@ -1239,6 +1355,8 @@ function AdminDashboard({ onLogout }: { onLogout: () => void }) {
                 className="btn btn-sm"
                 onClick={() => {
                   setQuickOrderPhone(null);
+                  setQuickOrderTable(null);
+                  setQuickOrderInitialCart(null);
                   setQuickOrderOpen(true);
                 }}
               >
@@ -1378,6 +1496,14 @@ function AdminDashboard({ onLogout }: { onLogout: () => void }) {
               onNavigateTab={setTab}
               onQuickOrder={() => {
                 setQuickOrderPhone(null);
+                setQuickOrderTable(null);
+                setQuickOrderInitialCart(null);
+                setQuickOrderOpen(true);
+              }}
+              onQuickOrderForTable={(tblNum) => {
+                setQuickOrderPhone(null);
+                setQuickOrderTable(tblNum);
+                setQuickOrderInitialCart(null);
                 setQuickOrderOpen(true);
               }}
               onQuickAddMenu={() => {
@@ -1753,8 +1879,10 @@ function AdminDashboard({ onLogout }: { onLogout: () => void }) {
               onClearInitialSegment={() => setPendingCustomerSegment(null)}
               initialOpenAddModal={pendingAddCustomer}
               onClearInitialAddModal={() => setPendingAddCustomer(false)}
-              onQuickOrderForCustomer={(phone) => {
+              onQuickOrderForCustomer={(phone, initialCart) => {
                 setQuickOrderPhone(phone);
+                setQuickOrderTable(null);
+                setQuickOrderInitialCart(initialCart || null);
                 setQuickOrderOpen(true);
               }}
               onRequestConfirm={(opts) =>
@@ -2883,7 +3011,7 @@ function AdminDashboard({ onLogout }: { onLogout: () => void }) {
                   <span>UNIVERSAL CAFE QR · SABHI TABLES</span>
                 </span>
                 <Logo size={54} />
-                <h2 style={{ fontSize: 30 }}>{BRAND}</h2>
+                <h2 style={{ fontSize: 30 }}>{brandName}</h2>
                 <p style={{ fontSize: 14, color: 'rgba(255, 251, 242, 0.8)' }}>
                   Table par scan karo aur seedha order bhejo
                 </p>
@@ -2891,7 +3019,7 @@ function AdminDashboard({ onLogout }: { onLogout: () => void }) {
                   <FoodQr
                     value={guestUrl}
                     size={260}
-                    label={`${BRAND} Food-Style Guest Menu QR`}
+                    label={`${brandName} Food-Style Guest Menu QR`}
                   />
                 </div>
                 <div className="standee-food-strip" aria-hidden="true">
@@ -3048,11 +3176,180 @@ function AdminDashboard({ onLogout }: { onLogout: () => void }) {
 
           {/* ============ 7. SETTINGS ============ */}
           {tab === 'settings' && (
-            <div className="d-card" style={{ maxWidth: 680, display: 'flex', flexDirection: 'column', gap: 18 }}>
+            <div className="d-card" style={{ maxWidth: 720, display: 'flex', flexDirection: 'column', gap: 18 }}>
               <h2 className="icon-heading" style={{ fontSize: 22 }}>
                 <Settings size={20} strokeWidth={2.2} aria-hidden="true" />
-                <span>Settings</span>
+                <span>Settings &amp; Restaurant Identity</span>
               </h2>
+
+              {/* Restaurant Brand Name & Logo Customization Studio */}
+              <form
+                onSubmit={handleSaveBranding}
+                className="admin-brand-studio-card"
+                data-testid="admin-branding-card"
+              >
+                <div className="admin-brand-studio-head">
+                  <div>
+                    <strong className="dish-inline-label" style={{ fontSize: 16 }}>
+                      <UtensilsCrossed size={17} strokeWidth={2.2} style={{ color: 'var(--gold)' }} aria-hidden="true" />
+                      <span>Restaurant Name &amp; Logo Change</span>
+                    </strong>
+                    <div className="dark-sub">
+                      Yahan se apna Restaurant Name aur Logo upload/change karo — Main Website, Guest Menu, QR Standee aur Bill Receipt par turant live update hoga.
+                    </div>
+                  </div>
+                  <span
+                    className="pill-badge"
+                    style={{
+                      background: brandLogoInput.trim()
+                        ? 'rgba(22, 163, 74, 0.16)'
+                        : 'rgba(217, 78, 40, 0.14)',
+                      color: brandLogoInput.trim() ? 'var(--green, #16A34A)' : 'var(--flame, #D94E28)',
+                      border: brandLogoInput.trim()
+                        ? '1px solid rgba(22, 163, 74, 0.35)'
+                        : '1px solid rgba(217, 78, 40, 0.32)',
+                      fontWeight: 800,
+                    }}
+                  >
+                    {brandLogoInput.trim() ? 'Custom Logo Active' : 'Default Panda Logo'}
+                  </span>
+                </div>
+
+                {/* Live Brand Preview Strip */}
+                <div className="admin-brand-preview-strip" data-testid="admin-brand-live-preview">
+                  <Logo size={56} logoOverride={brandLogoInput} />
+                  <div className="admin-brand-preview-copy">
+                    <span className="admin-brand-preview-kicker">LIVE HEADER &amp; MENU PREVIEW</span>
+                    <strong className="admin-brand-preview-title">
+                      {brandNameInput.trim() || BRAND}
+                    </strong>
+                    <span className="admin-brand-preview-sub">
+                      Single-QR Digital Restro · Guest Menu · Thermal Receipt
+                    </span>
+                  </div>
+                </div>
+
+                <div className="admin-form-grid">
+                  <div>
+                    <label htmlFor="admin-brand-name-input" className="d-label">
+                      Restaurant Name (2–48 chars)
+                    </label>
+                    <input
+                      id="admin-brand-name-input"
+                      data-testid="admin-brand-name-input"
+                      type="text"
+                      className="d-input"
+                      value={brandNameInput}
+                      onChange={(e) => {
+                        setBrandNameInput(e.target.value);
+                        if (brandErr) setBrandErr('');
+                      }}
+                      placeholder="e.g. Panda Momo ya Chaipanda Rajnagar"
+                      maxLength={48}
+                    />
+                  </div>
+
+                  <div>
+                    <label htmlFor="admin-brand-logo-url-input" className="d-label">
+                      Logo Image URL (ya neeche photo upload karo)
+                    </label>
+                    <input
+                      id="admin-brand-logo-url-input"
+                      data-testid="admin-brand-logo-url-input"
+                      type="text"
+                      className="d-input"
+                      value={brandLogoInput.startsWith('data:image/') ? '' : brandLogoInput}
+                      onChange={(e) => {
+                        setBrandLogoInput(e.target.value);
+                        if (brandErr) setBrandErr('');
+                      }}
+                      placeholder={
+                        brandLogoInput.startsWith('data:image/')
+                          ? 'Uploaded image active (URL daalne par replace hoga)'
+                          : 'https://example.com/logo.png (optional)'
+                      }
+                    />
+                  </div>
+                </div>
+
+                {/* Upload Logo File + Reset to Default Panda Mascot */}
+                <div className="admin-brand-upload-row">
+                  <input
+                    ref={brandLogoFileRef}
+                    id="admin-brand-logo-file"
+                    data-testid="admin-brand-logo-file"
+                    type="file"
+                    accept="image/*"
+                    onChange={handleBrandLogoPick}
+                    style={{ display: 'none' }}
+                  />
+                  <button
+                    type="button"
+                    className="btn-ghost-dark"
+                    data-testid="admin-brand-upload-btn"
+                    onClick={() => brandLogoFileRef.current?.click()}
+                  >
+                    <Camera size={15} strokeWidth={2.2} aria-hidden="true" />
+                    <span>Upload Logo Image (PNG / JPG / WebP)</span>
+                  </button>
+
+                  {brandLogoInput.trim() !== '' && (
+                    <button
+                      type="button"
+                      className="btn-ghost-dark"
+                      data-testid="admin-brand-logo-reset-btn"
+                      onClick={handleResetDefaultLogo}
+                      style={{ color: '#fde68a' }}
+                    >
+                      <RefreshCw size={14} strokeWidth={2.2} aria-hidden="true" />
+                      <span>Reset Default Panda Logo</span>
+                    </button>
+                  )}
+
+                  {brandNameInput.trim() !== BRAND && (
+                    <button
+                      type="button"
+                      className="btn-ghost-dark"
+                      data-testid="admin-brand-name-reset-btn"
+                      onClick={() => {
+                        setBrandNameInput(BRAND);
+                        if (brandErr) setBrandErr('');
+                      }}
+                    >
+                      <span>Reset Name (&ldquo;{BRAND}&rdquo;)</span>
+                    </button>
+                  )}
+                </div>
+
+                {brandErr && (
+                  <div role="alert" className="admin-error">
+                    {brandErr}
+                  </div>
+                )}
+
+                <div className="admin-brand-foot-row">
+                  <div className="dark-sub" style={{ fontSize: 12.5 }}>
+                    Save karte hi sabhi connected phones aur screens par naya naam aur logo real-time dikhega.
+                  </div>
+                  <button
+                    type="submit"
+                    className="btn btn-sm"
+                    data-testid="admin-brand-save-btn"
+                  >
+                    {brandSaved ? (
+                      <>
+                        <Check size={14} strokeWidth={2.5} aria-hidden="true" />
+                        <span>Name &amp; Logo Saved!</span>
+                      </>
+                    ) : (
+                      <>
+                        <Save size={14} strokeWidth={2.2} aria-hidden="true" />
+                        <span>Save Name &amp; Logo</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              </form>
 
               {/* Unique Staff Access Code (Gates Floor Map, Kitchen Display & Owner Reports on Main Website) */}
               <form
@@ -3551,6 +3848,8 @@ function AdminDashboard({ onLogout }: { onLogout: () => void }) {
         }}
         onOpenQuickOrder={() => {
           setQuickOrderPhone(null);
+          setQuickOrderTable(null);
+          setQuickOrderInitialCart(null);
           setQuickOrderOpen(true);
         }}
         onOpenAddMenu={() => {
@@ -3560,11 +3859,13 @@ function AdminDashboard({ onLogout }: { onLogout: () => void }) {
       />
 
       <CrmQuickOrderModal
-        key={quickOrderPhone || (quickOrderOpen ? 'open' : 'closed')}
+        key={`${quickOrderPhone || ''}-${quickOrderTable || ''}-${quickOrderOpen ? 'open' : 'closed'}`}
         open={quickOrderOpen}
         onClose={() => setQuickOrderOpen(false)}
         state={state}
         preselectedPhone={quickOrderPhone}
+        preselectedTable={quickOrderTable}
+        initialCart={quickOrderInitialCart}
       />
 
       <ConfirmDialog

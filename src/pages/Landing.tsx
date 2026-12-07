@@ -41,9 +41,11 @@ import {
   CountUp,
   DeveloperContactButton,
   Logo,
+  PWAInstallButton,
   SPRING,
   ThemeAndSoundControls,
 } from '../ui';
+import { buildDishImageAlt } from '../seo';
 
 const EASE_OUT = [0.16, 1, 0.3, 1] as const;
 
@@ -232,11 +234,13 @@ export default function Landing() {
     }
   }
 
+  const brandName = (state.brandName || BRAND).trim();
+
   async function handleDownloadMasterQr() {
     try {
       const dataUrl = await renderFoodQrStandeePng(
         masterQrUrl,
-        BRAND,
+        brandName,
         'Scan for Menu & Table Order'
       );
       if (!dataUrl) return;
@@ -286,7 +290,7 @@ export default function Landing() {
         <div className="landing-topbar-inner">
           <a href="#/" className="landing-brand">
             <Logo size={34} />
-            <span>{BRAND}</span>
+            <span data-testid="landing-brand-name">{brandName}</span>
           </a>
 
           <nav className="landing-nav-links" aria-label="Primary navigation">
@@ -482,7 +486,7 @@ export default function Landing() {
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.24, ease: EASE_OUT }}
             >
-              Artisanal Momos · Kulhad Chai · Smart Cafe OS
+              Chaipanda Rajnagar · {brandName} · Digital Restro
             </motion.span>
             <motion.h1
               className="landing-title"
@@ -498,8 +502,9 @@ export default function Landing() {
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.28, delay: 0.08, ease: EASE_OUT }}
             >
-              Bas ek universal QR scan karo, apna naam aur number daalo, khaali table chuno aur live
-              kitchen countdown ke saath order track karo.
+              {brandName} (Chaipanda Rajnagar) — Rajnagar Viral Restaurant &amp; Digital Restro by
+              Risabh Chai Panda. Universal QR scan karo, khaali table chuno aur live kitchen
+              countdown ke saath garma-garam momos aur kulhad chai order karo.
             </motion.p>
 
             <motion.div
@@ -529,6 +534,7 @@ export default function Landing() {
                 <ShieldCheck size={15} strokeWidth={2.2} aria-hidden="true" />
                 <span>Admin CRM</span>
               </motion.a>
+              <PWAInstallButton variant="hero" label="Download / Install APK" />
             </motion.div>
 
             <motion.div
@@ -626,7 +632,11 @@ export default function Landing() {
                 {activeHeroDish && activeHeroDish.img && !failedDishImgs[activeHeroDish.id] ? (
                   <img
                     src={activeHeroDish.img}
-                    alt={activeHeroDish.name}
+                    alt={buildDishImageAlt(activeHeroDish)}
+                    width={640}
+                    height={480}
+                    fetchPriority="high"
+                    decoding="async"
                     referrerPolicy="no-referrer"
                     onError={() =>
                       setFailedDishImgs((prev) => ({ ...prev, [activeHeroDish.id]: true }))
@@ -635,14 +645,18 @@ export default function Landing() {
                 ) : !heroImgFailed ? (
                   <img
                     src={HERO_FEAST_IMG}
-                    alt="Steaming handcrafted momos in bamboo steamer with red chili chutney and kulhad masala chai"
+                    alt="Steaming handcrafted momos in bamboo steamer with red chili chutney and kulhad masala chai at Panda Momo Chaipanda Rajnagar Digital Restro"
+                    width={640}
+                    height={480}
+                    fetchPriority="high"
+                    decoding="async"
                     referrerPolicy="no-referrer"
                     onError={() => setHeroImgFailed(true)}
                   />
                 ) : (
                   <div className="landing-hero-fallback">
                     <Logo size={72} />
-                    <span>{BRAND} · Steaming Fresh</span>
+                    <span>{brandName} · Steaming Fresh</span>
                   </div>
                 )}
               </motion.div>
@@ -822,7 +836,10 @@ export default function Landing() {
                       {dish.img && !imgBroken ? (
                         <img
                           src={dish.img}
-                          alt={dish.name}
+                          alt={buildDishImageAlt(dish)}
+                          width={340}
+                          height={220}
+                          loading="lazy"
                           decoding="async"
                           referrerPolicy="no-referrer"
                           onError={() =>
@@ -903,7 +920,7 @@ export default function Landing() {
                 <div className="standee-brand-head">
                   <Logo size={38} />
                   <div>
-                    <div className="standee-brand-name">{BRAND}</div>
+                    <div className="standee-brand-name">{brandName}</div>
                     <div className="standee-brand-sub">Scan for Menu &amp; Table Order</div>
                   </div>
                 </div>
@@ -1230,7 +1247,7 @@ export default function Landing() {
         {/* Quiet Footer */}
         <footer className="landing-footer">
           <div className="landing-footer-left">
-            <span className="landing-footer-brand">{BRAND}</span>
+            <span className="landing-footer-brand">{brandName}</span>
             <span className="landing-footer-sep" aria-hidden="true">·</span>
             <span className="landing-footer-note">Single-QR Ordering &amp; Restaurant CRM</span>
           </div>

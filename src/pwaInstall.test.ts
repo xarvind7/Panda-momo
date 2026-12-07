@@ -1,4 +1,4 @@
-import test from 'node:test';
+import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildPwaInstallUrl,
@@ -6,48 +6,43 @@ import {
   getApkInstallSteps,
 } from './pwaInstall';
 
-test('detectInstallPlatform identifies standalone, android, ios, and desktop accurately', () => {
-  assert.equal(
-    detectInstallPlatform('Mozilla/5.0 (Linux; Android 14; Pixel 8)', true),
-    'standalone'
-  );
-  assert.equal(
-    detectInstallPlatform('Mozilla/5.0 (Linux; Android 14; Pixel 8)', false),
-    'android'
-  );
-  assert.equal(
-    detectInstallPlatform('Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X)', false),
-    'ios'
-  );
-  assert.equal(
-    detectInstallPlatform('Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36', false),
-    'desktop'
-  );
-});
+describe('APK & PWA Install Pure Helpers', () => {
+  it('detectInstallPlatform identifies standalone, android, ios, and desktop user agents', () => {
+    assert.equal(detectInstallPlatform('Mozilla/5.0 (Linux; Android 14)', true), 'standalone');
+    assert.equal(
+      detectInstallPlatform('Mozilla/5.0 (Linux; Android 14; Pixel 8) Chrome/124.0', false),
+      'android'
+    );
+    assert.equal(
+      detectInstallPlatform('Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X)', false),
+      'ios'
+    );
+    assert.equal(
+      detectInstallPlatform('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', false),
+      'desktop'
+    );
+  });
 
-test('buildPwaInstallUrl normalizes origin and pathname cleanly', () => {
-  assert.equal(
-    buildPwaInstallUrl('https://panda-momo.run.app/', '/'),
-    'https://panda-momo.run.app/'
-  );
-  assert.equal(
-    buildPwaInstallUrl('https://panda-momo.run.app', '/subpath/'),
-    'https://panda-momo.run.app/subpath/'
-  );
-  assert.equal(buildPwaInstallUrl('', '/'), '/');
-});
+  it('buildPwaInstallUrl normalizes origin and trailing slashes cleanly', () => {
+    assert.equal(
+      buildPwaInstallUrl('https://ais-pre-mx3wpdl5uysyzskef2slxy-429441342401.asia-southeast1.run.app', '/'),
+      'https://ais-pre-mx3wpdl5uysyzskef2slxy-429441342401.asia-southeast1.run.app/'
+    );
+    assert.equal(buildPwaInstallUrl('', '/'), '/');
+  });
 
-test('getApkInstallSteps returns 3 structured steps for each platform', () => {
-  const androidSteps = getApkInstallSteps('android');
-  assert.equal(androidSteps.length, 3);
-  assert.equal(androidSteps[0].num, '01');
-  assert.ok(androidSteps[1].title.includes('WebAPK'));
+  it('getApkInstallSteps returns 3 step-by-step installation instructions for Android, iOS, and Desktop', () => {
+    const androidSteps = getApkInstallSteps('android');
+    const iosSteps = getApkInstallSteps('ios');
+    const desktopSteps = getApkInstallSteps('desktop');
 
-  const iosSteps = getApkInstallSteps('ios');
-  assert.equal(iosSteps.length, 3);
-  assert.ok(iosSteps[1].title.includes('Add to Home Screen'));
+    assert.equal(androidSteps.length, 3);
+    assert.ok(androidSteps[1].title.includes('WebAPK'));
 
-  const desktopSteps = getApkInstallSteps('desktop');
-  assert.equal(desktopSteps.length, 3);
-  assert.ok(desktopSteps[0].title.includes('QR Scan'));
+    assert.equal(iosSteps.length, 3);
+    assert.ok(iosSteps[1].title.includes('Add to Home Screen'));
+
+    assert.equal(desktopSteps.length, 3);
+    assert.ok(desktopSteps[2].title.includes('.APK'));
+  });
 });

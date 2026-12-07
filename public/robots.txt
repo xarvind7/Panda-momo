@@ -1,0 +1,12 @@
+# robots.txt for Panda Momo & Chaipanda Rajnagar (Digital Restro)
+User-agent: *
+Allow: /
+Allow: /menu
+Allow: /m
+Disallow: /api/
+Disallow: /admin
+Disallow: /staff
+Disallow: /kitchen
+Disallow: /owner
+
+Sitemap: https://ais-pre-mx3wpdl5uysyzskef2slxy-429441342401.asia-southeast1.run.app/sitemap.xml

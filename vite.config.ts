@@ -54,6 +54,29 @@ export default defineConfig(() => {
               purpose: 'maskable',
             },
           ],
+          shortcuts: [
+            {
+              name: 'Guest QR Menu',
+              short_name: 'Menu',
+              description: 'Order steaming momos & kulhad chai',
+              url: '/#/m',
+              icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
+            },
+            {
+              name: 'Admin CRM Suite',
+              short_name: 'Admin CRM',
+              description: 'Manage orders, guests, loyalty & analytics',
+              url: '/#/admin',
+              icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
+            },
+            {
+              name: 'Kitchen Display (KDS)',
+              short_name: 'Kitchen',
+              description: 'Live kitchen prep queue & timers',
+              url: '/#/kitchen',
+              icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
+            },
+          ],
         },
         workbox: {
           maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
@@ -105,7 +128,7 @@ export default defineConfig(() => {
           ],
         },
         devOptions: {
-          enabled: false,
+          enabled: true,
           type: 'module',
         },
       }),

@@ -7,7 +7,7 @@ import {
   UtensilsCrossed,
 } from 'lucide-react';
 import { BRAND } from '../data';
-import { useSyncMeta } from '../store';
+import { useStore, useSyncMeta } from '../store';
 import { Logo, ThemeAndSoundControls } from '../ui';
 
 type RouteKey = 'staff' | 'kitchen' | 'owner' | 'admin';
@@ -25,13 +25,15 @@ const LINKS: Array<{
 ];
 
 export default function Nav({ active }: { active: RouteKey }) {
+  const state = useStore();
   const syncMeta = useSyncMeta();
+  const brandName = (state.brandName || BRAND).trim();
 
   return (
     <header className="top-nav noprint">
-      <a href="#/" className="top-nav-brand" aria-label="Panda Momo Home">
+      <a href="#/" className="top-nav-brand" aria-label={`${brandName} Home`}>
         <Logo size={32} />
-        <span>{BRAND}</span>
+        <span data-testid="nav-brand-name">{brandName}</span>
       </a>
 
       <nav className="top-nav-links" aria-label="Staff navigation">

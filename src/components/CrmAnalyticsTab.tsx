@@ -2,15 +2,18 @@ import { useMemo, useState } from 'react';
 import {
   Armchair,
   ArrowRight,
+  Award,
   BarChart3,
   Clock,
   CreditCard,
   Download,
+  Gift,
   Layers,
   TrendingUp,
   Users,
 } from 'lucide-react';
 import {
+  BRAND,
   computeHourlySales,
   computePaymentMix,
   computeTopDishes,
@@ -26,8 +29,10 @@ import {
   computeChannelSplit,
   computeCrmSummary,
   computeKitchenSla,
+  computePromoAndRetentionRoi,
   computeTablePerformance,
   computeTierRevenueBreakdown,
+  computeWaiterPerformance,
 } from '../crm';
 import { DishThumb } from '../ui';
 import { showSakugaToast } from '../sakuga';
@@ -147,16 +152,35 @@ export default function CrmAnalyticsTab({
     [hourlySales]
   );
 
+  const waiterRows = useMemo(
+    () => computeWaiterPerformance(state.tables, scopedOrders, state.menu),
+    [state.tables, scopedOrders, state.menu]
+  );
+
+  const retentionRoi = useMemo(
+    () =>
+      computePromoAndRetentionRoi(
+        scopedOrders,
+        state.customers || [],
+        state.menu,
+        state.promos || []
+      ),
+    [scopedOrders, state.customers, state.menu, state.promos]
+  );
+
+  const activeBrand = (state.brandName || BRAND).trim();
+
   const scopeLabel =
     scope === 'today' ? 'Today' : scope === 'week' ? 'Last 7 Days' : 'All Time';
 
   function handleExportReport() {
-    const csv = analyticsSummaryToCsv(scopeLabel, categoryRows, tableRows);
+    const csv = analyticsSummaryToCsv(scopeLabel, categoryRows, tableRows, activeBrand);
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `panda-momo-analytics-${scope}-${new Date().toISOString().slice(0, 10)}.csv`;
+    const slug = activeBrand.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'panda-momo';
+    link.download = `${slug}-analytics-${scope}-${new Date().toISOString().slice(0, 10)}.csv`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -520,6 +544,115 @@ export default function CrmAnalyticsTab({
             )}
           </section>
         </div>
+      </div>
+
+      {/* Row 3: Waiter & Staff Performance Leaderboard + Repeat vs First-Time Retention ROI */}
+      <div className="two-col" data-testid="crm-waiter-and-roi-row">
+        <section className="d-card" aria-label="Waiter and staff performance leaderboard">
+          <div className="crm-section-head">
+            <div>
+              <h2 className="icon-heading">
+                <Award size={18} strokeWidth={2.2} style={{ color: 'var(--gold)' }} aria-hidden="true" />
+                <span>Waiter &amp; Staff Leaderboard</span>
+              </h2>
+              <p className="dark-sub">Assigned tables, orders served, average bill aur tips earned</p>
+            </div>
+            <span className="dark-sub tabular-nums">{waiterRows.length} staff</span>
+          </div>
+
+          <div className="crm-table-wrap">
+            <table className="crm-table">
+              <thead>
+                <tr>
+                  <th>Waiter</th>
+                  <th className="num">Tables</th>
+                  <th className="num">Orders</th>
+                  <th className="num">Avg Ticket</th>
+                  <th className="num">Tips</th>
+                  <th className="num">Revenue</th>
+                </tr>
+              </thead>
+              <tbody>
+                {waiterRows.map((w, idx) => (
+                  <tr key={w.waiter} className="crm-tr">
+                    <td>
+                      <div className="crm-inline-meta">
+                        <span className="dark-sub tabular-nums">#{idx + 1}</span>
+                        <strong>{w.waiter}</strong>
+                      </div>
+                    </td>
+                    <td className="num tabular-nums dark-sub">{w.tablesAssigned}</td>
+                    <td className="num tabular-nums">{w.orderCount}</td>
+                    <td className="num tabular-nums dark-sub">{fmt(w.avgTicket)}</td>
+                    <td className="num tabular-nums" style={{ color: '#5BE39A' }}>
+                      {fmt(w.tipsEarned)}
+                    </td>
+                    <td className="num tabular-nums">
+                      <strong style={{ color: 'var(--gold)' }}>{fmt(w.revenue)}</strong>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section className="d-card" aria-label="Repeat vs first-time revenue and loyalty ROI">
+          <div className="crm-section-head">
+            <div>
+              <h2 className="icon-heading">
+                <Gift size={18} strokeWidth={2.2} style={{ color: 'var(--gold)' }} aria-hidden="true" />
+                <span>Retention &amp; Loyalty ROI</span>
+              </h2>
+              <p className="dark-sub">Repeat customer revenue contribution vs first-time guests</p>
+            </div>
+            <span className="crm-kpi-tag crm-tone-green tabular-nums">
+              {retentionRoi.repeatRevenueSharePct}% Repeat Share
+            </span>
+          </div>
+
+          <div className="crm-channel-bar" aria-label="Repeat vs first-time revenue ratio">
+            <div
+              className="crm-channel-dine"
+              style={{ width: `${retentionRoi.repeatRevenueSharePct}%` }}
+            />
+          </div>
+
+          <div className="crm-inline-between dark-sub tabular-nums" style={{ marginTop: 8, fontSize: 12.5 }}>
+            <span>
+              Repeat Guests (2+ visits):{' '}
+              <strong style={{ color: '#FDE68A' }}>{fmt(retentionRoi.repeatCustomerRevenue)}</strong> ({retentionRoi.repeatRevenueSharePct}%)
+            </span>
+            <span>
+              First-Time Guests:{' '}
+              <strong style={{ color: '#F8FAFC' }}>{fmt(retentionRoi.firstTimeRevenue)}</strong> ({100 - retentionRoi.repeatRevenueSharePct}%)
+            </span>
+          </div>
+
+          <div className="crm-profile-stats" style={{ marginTop: 14 }}>
+            <div className="crm-pstat">
+              <span className="dark-sub">Active Promos</span>
+              <strong className="tabular-nums" style={{ color: 'var(--gold)' }}>
+                {retentionRoi.activePromosCount}
+              </strong>
+              <span className="dark-sub" style={{ fontSize: 11.5 }}>Live on QR bill</span>
+            </div>
+            <div className="crm-pstat">
+              <span className="dark-sub">Reward Eligible</span>
+              <strong className="tabular-nums" style={{ color: '#5BE39A' }}>
+                {retentionRoi.rewardEligibleGuests} guests
+              </strong>
+              <span className="dark-sub" style={{ fontSize: 11.5 }}>50+ loyalty pts</span>
+            </div>
+            <div className="crm-pstat">
+              <span className="dark-sub">Avg Engagement</span>
+              <strong className="tabular-nums" style={{ color: '#93C5FD' }}>
+                {crmSummary.avgEngagementScore}/100
+              </strong>
+              <span className="dark-sub" style={{ fontSize: 11.5 }}>RFM health score</span>
+            </div>
+          </div>
+        </section>
       </div>
     </div>
   );

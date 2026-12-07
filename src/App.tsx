@@ -1,8 +1,11 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, MotionConfig } from 'framer-motion';
 import { ChaiGlass, Logo, OfflineIndicator, SakugaCanvas, SakugaToastHost } from './ui';
+import { BRAND } from './data';
 import { inferSfxFromLabel, triggerSakuga } from './sakuga';
 import { classifyAnimeTouchSound, initThemeMode, playAnimeSfx } from './themeAudio';
+import { useStore } from './store';
+import { applyDocumentSeo, initOptionalGoogleSeoIntegrations } from './seo';
 import StaffAccessGate from './components/StaffAccessGate';
 
 const Landing = lazy(() => import('./pages/Landing'));
@@ -13,6 +16,9 @@ const Kitchen = lazy(() => import('./pages/Kitchen'));
 const Owner = lazy(() => import('./pages/Owner'));
 
 function RouteLoadingShell() {
+  const state = useStore();
+  const brandName = (state.brandName || BRAND).trim();
+
   return (
     <div
       data-testid="panda-route-loader"
@@ -39,7 +45,9 @@ function RouteLoadingShell() {
         </div>
 
         <div className="panda-loader-copy">
-          <span className="panda-loader-kicker">PANDA MOMO CAFÉ</span>
+          <span className="panda-loader-kicker" data-testid="route-loader-kicker">
+            {brandName.toUpperCase()} CAFÉ
+          </span>
           <h2 className="panda-loader-title">Garma-Garam Taiyaar Ho Raha Hai…</h2>
           <p className="panda-loader-sub">
             Kadak Kulhad Chai aur Steaming Momos parose ja rahe hain
@@ -85,10 +93,16 @@ function readHash(): string {
 
 export default function App() {
   const [hash, setHash] = useState<string>(readHash);
+  const state = useStore();
 
   useEffect(() => {
     initThemeMode();
+    initOptionalGoogleSeoIntegrations();
   }, []);
+
+  useEffect(() => {
+    applyDocumentSeo(hash, state.menu);
+  }, [hash, state.menu]);
 
   useEffect(() => {
     const onNavChange = () => setHash(readHash());

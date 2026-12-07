@@ -65,7 +65,6 @@ import {
   formatLineTitle,
   formatPromoBadge,
   getOrderProgressInfo,
-  halfPrice,
   isBestsellerDish,
   linePrice,
   lookupReturningGuestByPhone,
@@ -77,7 +76,6 @@ import {
   promoTargetShortLabel,
   resolveComboCards,
   shortId,
-  supportsHalfPortion,
   tableNumsOf,
   tableStatus,
   waiterOf,
@@ -284,7 +282,6 @@ export default function Customer({ initialTable }: { initialTable: number | null
   const [cartOpen, setCartOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [detailItem, setDetailItem] = useState<MenuItem | null>(null);
-  const [customSize, setCustomSize] = useState<'full' | 'half'>('full');
   const [customTags, setCustomTags] = useState<string[]>([]);
   const [customNote, setCustomNote] = useState<string>('');
   const [customQty, setCustomQty] = useState<number>(1);
@@ -407,7 +404,6 @@ export default function Customer({ initialTable }: { initialTable: number | null
 
   function openDishCustomizer(item: MenuItem) {
     setDetailItem(item);
-    setCustomSize('full');
     setCustomTags([]);
     setCustomNote('');
     setCustomQty(Math.max(1, getQty(item.id)));
@@ -458,7 +454,6 @@ export default function Customer({ initialTable }: { initialTable: number | null
   function handleApplyDishCustomization() {
     if (!detailItem) return;
     const combinedNote = [...customTags, customNote.trim()].filter(Boolean).join(', ');
-    const targetSize = supportsHalfPortion(detailItem) ? customSize : 'full';
     const qtyToAdd = Math.max(1, customQty);
 
     setCart((prev) => {
@@ -466,7 +461,7 @@ export default function Customer({ initialTable }: { initialTable: number | null
         (l) =>
           l.itemId === detailItem.id &&
           !l.deal &&
-          l.size === targetSize &&
+          l.size === 'full' &&
           (l.note || '') === combinedNote
       );
       if (idx === -1) {
@@ -475,7 +470,7 @@ export default function Customer({ initialTable }: { initialTable: number | null
           {
             itemId: detailItem.id,
             qty: qtyToAdd,
-            size: targetSize,
+            size: 'full',
             ...(combinedNote ? { note: combinedNote } : {}),
           },
         ];
@@ -485,7 +480,7 @@ export default function Customer({ initialTable }: { initialTable: number | null
 
     playAnimeSfx('add', { force: true });
     showSakugaToast(
-      `${qtyToAdd}× ${detailItem.name}${targetSize === 'half' ? ' (Half)' : ''} cart mein add ho gaya!`,
+      `${qtyToAdd}× ${detailItem.name} cart mein add ho gaya!`,
       'green',
       'ADDED!'
     );
@@ -937,7 +932,7 @@ export default function Customer({ initialTable }: { initialTable: number | null
               <div className="guest-checkin-brand-row">
                 <Logo size={42} />
                 <div>
-                  <h1>{BRAND}</h1>
+                  <h1 data-testid="guest-checkin-brand-name">{state.brandName || BRAND}</h1>
                   {table ? (
                     <span className="guest-checkin-table-meta">
                       Table {table} · {waiterOf(state, table)}
@@ -1137,7 +1132,7 @@ export default function Customer({ initialTable }: { initialTable: number | null
             animate={{ y: 0, opacity: 1 }}
             transition={{ ...SPRING, delay: 0.08 }}
           >
-            {prevTable ? 'Doosri Table Chuno' : BRAND}
+            {prevTable ? 'Doosri Table Chuno' : state.brandName || BRAND}
           </motion.h1>
           <motion.p
             initial={{ y: 14, opacity: 0 }}
@@ -1287,12 +1282,12 @@ export default function Customer({ initialTable }: { initialTable: number | null
               setTab('menu');
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
-            aria-label={`${BRAND} Menu top`}
+            aria-label={`${state.brandName || BRAND} Menu top`}
           >
             <Logo size={34} />
           </button>
           <div className="guest-brand-stack">
-            <div className="guest-brand">{BRAND}</div>
+            <div className="guest-brand" data-testid="guest-header-brand-name">{state.brandName || BRAND}</div>
             <button
               type="button"
               data-testid="guest-table-switch-btn"
@@ -1932,7 +1927,6 @@ export default function Customer({ initialTable }: { initialTable: number | null
                       const spice = spiceDots(item.spice);
                       const isBest = isBestsellerDish(item);
                       const isFav = favIds.includes(item.id);
-                      const hasHalf = supportsHalfPortion(item);
                       const kcal = dishCaloriesEst(item);
                       return (
                         <motion.article
@@ -2031,31 +2025,6 @@ export default function Customer({ initialTable }: { initialTable: number | null
                               </div>
                             </button>
 
-                            {hasHalf && (
-                              <div className="menu-portion-quick-row">
-                                <button
-                                  type="button"
-                                  className="menu-half-quick-btn tabular-nums"
-                                  onClick={() => {
-                                    setDetailItem(item);
-                                    setCustomSize('half');
-                                    setCustomTags([]);
-                                    setCustomNote('');
-                                    setCustomQty(1);
-                                  }}
-                                >
-                                  <span>Half Plate {fmt(halfPrice(item.price))}</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  className="menu-half-quick-btn is-full tabular-nums"
-                                  onClick={() => openDishCustomizer(item)}
-                                >
-                                  <span>Full {fmt(item.price)}</span>
-                                </button>
-                              </div>
-                            )}
-
                             <div className="menu-action">
                               <div className="menu-price-block">
                                 <span className="menu-price tabular-nums">{fmt(item.price)}</span>
@@ -2066,7 +2035,7 @@ export default function Customer({ initialTable }: { initialTable: number | null
                                   onClick={() => openDishCustomizer(item)}
                                 >
                                   <SlidersHorizontal size={11} strokeWidth={2.4} aria-hidden="true" />
-                                  <span>{hasHalf ? 'Half/Full & Taste' : 'Customize'}</span>
+                                  <span>Customize</span>
                                 </button>
                               </div>
 
@@ -3090,7 +3059,7 @@ export default function Customer({ initialTable }: { initialTable: number | null
                             Dil Se Shukriya, {guestProfile.name || 'Mehmaan'} Ji! 🙏
                           </h3>
                           <p>
-                            Aapka pyar aur {stars}-star rating Panda Momo team ke liye sabse bada inaam hai. Agli baar jaldi milte hain!
+                            Aapka pyar aur {stars}-star rating {state.brandName || BRAND} team ke liye sabse bada inaam hai. Agli baar jaldi milte hain!
                           </p>
                         </motion.div>
                       ) : (
@@ -3351,39 +3320,6 @@ export default function Customer({ initialTable }: { initialTable: number | null
                 </div>
               </div>
 
-              {/* Portion Size Selector (Full vs Half Plate) */}
-              {supportsHalfPortion(detailItem) && (
-                <div className="customizer-group">
-                  <span className="customizer-label">Portion Size Chuno</span>
-                  <div className="portion-size-grid" role="radiogroup" aria-label="Portion size">
-                    <button
-                      type="button"
-                      data-testid="portion-size-full"
-                      className={`portion-size-card ${customSize === 'full' ? 'on' : ''}`}
-                      onClick={() => setCustomSize('full')}
-                    >
-                      <span className="portion-size-title">Full Plate</span>
-                      <span className="portion-size-sub">Regular Cafe Serving</span>
-                      <strong className="portion-size-price tabular-nums">
-                        {fmt(detailItem.price)}
-                      </strong>
-                    </button>
-                    <button
-                      type="button"
-                      data-testid="portion-size-half"
-                      className={`portion-size-card ${customSize === 'half' ? 'on' : ''}`}
-                      onClick={() => setCustomSize('half')}
-                    >
-                      <span className="portion-size-title">Half Plate</span>
-                      <span className="portion-size-sub">Light Snack Portion</span>
-                      <strong className="portion-size-price tabular-nums">
-                        {fmt(halfPrice(detailItem.price))}
-                      </strong>
-                    </button>
-                  </div>
-                </div>
-              )}
-
               {/* Free Taste & Chutney Add-On Tags */}
               <div className="customizer-group">
                 <span className="customizer-label">
@@ -3468,10 +3404,7 @@ export default function Customer({ initialTable }: { initialTable: number | null
               })()}
 
               {(() => {
-                const unitPrice =
-                  supportsHalfPortion(detailItem) && customSize === 'half'
-                    ? halfPrice(detailItem.price)
-                    : detailItem.price;
+                const unitPrice = detailItem.price;
                 return (
                   <div className="sheet-footer-row">
                     <div className="stepper" aria-label="Quantity">

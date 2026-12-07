@@ -5,9 +5,7 @@ import { Clock, Flame, Hand, Star, UtensilsCrossed } from 'lucide-react';
 import {
   dishCaloriesEst,
   fmt,
-  halfPrice,
   isBestsellerDish,
-  supportsHalfPortion,
   type MenuItem,
 } from '../data';
 import { playAnimeSfx } from '../themeAudio';
@@ -20,7 +18,7 @@ const HOLD_DELAY_MS = 170;
 const MOVE_CANCEL_PX = 18;
 
 const INTERACTIVE_CONTROL_SELECTOR =
-  '.add-outline-btn, .stepper, .stepper-btn, .menu-fav-btn, .menu-half-quick-btn, .menu-customize-link';
+  '.add-outline-btn, .stepper, .stepper-btn, .menu-fav-btn, .menu-customize-link';
 
 export function useDishHoldZoom() {
   const [zoomedDish, setZoomedDish] = useState<MenuItem | null>(null);
@@ -147,7 +145,6 @@ export default function DishHoldZoomOverlay({
 
   const spice = dish ? formatSpice(dish.spice) : '';
   const isBest = dish ? isBestsellerDish(dish) : false;
-  const hasHalf = dish ? supportsHalfPortion(dish) : false;
   const kcal = dish ? dishCaloriesEst(dish) : 0;
 
   return createPortal(
@@ -237,11 +234,6 @@ export default function DishHoldZoomOverlay({
 
                 <div className="dish-hold-zoom-price-col">
                   <span className="dish-hold-zoom-price tabular-nums">{fmt(dish.price)}</span>
-                  {hasHalf && (
-                    <span className="dish-hold-zoom-half tabular-nums">
-                      Half {fmt(halfPrice(dish.price))}
-                    </span>
-                  )}
                 </div>
               </div>
 

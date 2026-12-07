@@ -14,6 +14,7 @@ import {
   MessageCircle,
   Minus,
   Plus,
+  Radio,
   Search,
   Sparkles,
   Trash2,
@@ -50,6 +51,7 @@ import {
   useNow,
   useOrderChime,
   useStore,
+  useSyncMeta,
 } from '../store';
 import {
   appendAlertToasts,
@@ -75,9 +77,7 @@ import {
   computeFloorSummary,
   matchesFloorFilter,
   type FloorFilterBucket,
-  type FloorStatusTokenMeta,
   type FloorZoneId,
-  type TableSpatialLayout,
 } from '../floorMap';
 import { ConfirmDialog, DishThumb, SPRING } from '../ui';
 import Nav from './Nav';
@@ -91,9 +91,12 @@ const STATUS_WORD: Record<TableStatus, string> = {
   help: 'HELP',
 };
 
+const STAGE_LABELS = ['Free', 'Ordering', 'Cooking', 'Eating'] as const;
+
 export default function Staff() {
   const state = useStore();
-  const now = useNow(30000);
+  const syncMeta = useSyncMeta();
+  const now = useNow(5000);
   useOrderChime();
 
   const tableNums = useMemo(() => tableNumsOf(state), [state]);
@@ -315,6 +318,10 @@ export default function Staff() {
         hasReadyOrder,
         openCallKinds: tCalls.map((c) => normalizeHelpKind(c.kind)),
       });
+      const itemCount = tOrders.reduce(
+        (sum, ord) => sum + ord.lines.reduce((acc, l) => acc + l.qty, 0),
+        0
+      );
       return {
         num: t,
         layout,
@@ -322,6 +329,7 @@ export default function Staff() {
         meta,
         bill: tableBill(state, t),
         orders: tOrders,
+        itemCount,
         calls: tCalls,
         hasReadyOrder,
         hasPendingPayment: pendingPayTables.has(t),
@@ -340,11 +348,6 @@ export default function Staff() {
       return matchesFloorFilter(node.meta, floorFilter);
     });
   }, [tableFloorMapData, zoneFilter, floorFilter]);
-
-  const visibleTableNums = useMemo(
-    () => visibleTableNodes.map((n) => n.num),
-    [visibleTableNodes]
-  );
 
   const selectedTableNode = useMemo(
     () => tableFloorMapData.find((n) => n.num === activeTable) ?? tableFloorMapData[0] ?? null,
@@ -385,8 +388,46 @@ export default function Staff() {
   function handleSendDraft() {
     if (draft.length === 0) return;
     placeOrder(activeTable, draft, 'waiter', 'dine');
-    showSakugaToast(`Table ${activeTable} ka order kitchen gaya!`, 'gold', 'BHEJA!');
+    showSakugaToast(`Table ${activeTable} ab 'Ordering' state me hai!`, 'gold', 'ORDERING!');
     setDraft([]);
+  }
+
+  function handleQuickStartOrder(tableNum: number) {
+    const defaultDish = availMenu.find((m) => m.id === 'momo') ?? availMenu[0];
+    const defaultChai = availMenu.find((m) => m.id === 'kulhad') ?? availMenu[1];
+    const lines: Line[] = [];
+    if (defaultDish) lines.push({ itemId: defaultDish.id, qty: 1, size: 'full' });
+    if (defaultChai && defaultChai.id !== defaultDish?.id) {
+      lines.push({ itemId: defaultChai.id, qty: 2, size: 'full' });
+    }
+    if (lines.length === 0) return;
+    placeOrder(tableNum, lines, 'waiter', 'dine');
+    showSakugaToast(`Table ${tableNum} status: Ordering!`, 'gold', 'ORDERING');
+  }
+
+  function handleStartCookingTable(tableNum: number) {
+    const tOrders = tableOrders(state, tableNum).filter((o) => o.status === 'new');
+    if (tOrders.length === 0) return;
+    for (const o of tOrders) {
+      setOrderStatus(o.id, 'cooking', waiterOf(state, tableNum));
+    }
+    showSakugaToast(`Table ${tableNum} status: Cooking!`, 'gold', 'COOKING');
+  }
+
+  function handleMarkServedTable(tableNum: number) {
+    const tOrders = tableOrders(state, tableNum).filter(
+      (o) => o.status === 'cooking' || o.status === 'ready' || o.status === 'new'
+    );
+    if (tOrders.length === 0) return;
+    for (const o of tOrders) {
+      setOrderStatus(o.id, 'served', waiterOf(state, tableNum));
+    }
+    showSakugaToast(`Table ${tableNum} status: Eating!`, 'green', 'EATING');
+  }
+
+  function handleSetTableFree(tableNum: number, method = 'Cash') {
+    collectFull(tableNum, method);
+    showSakugaToast(`Table ${tableNum} settled & Free!`, 'green', 'FREE');
   }
 
   function handleOpenAddTable() {
@@ -431,42 +472,57 @@ export default function Staff() {
           <div>
             <h1 className="icon-heading">
               <UtensilsCrossed size={24} strokeWidth={2.3} color="var(--gold)" aria-hidden="true" />
-              <span>Waiter floor</span>
+              <span>Waiter Floor Plan Dashboard</span>
             </h1>
             <p className="dark-sub">
-              Live {tableNums.length}-table map · calls aur ready orders upar dikhte hain
+              Real-time {tableNums.length}-table visual floor plan · Free, Ordering, Cooking &amp; Eating live status indicators
             </p>
           </div>
-          {notifPerm !== 'unsupported' && (
-            <button
-              type="button"
-              className={`staff-alert-toggle ${browserAlertActive ? 'is-on' : ''} ${
-                notifPerm === 'denied' ? 'is-denied' : ''
-              }`}
-              onClick={handleToggleBrowserAlerts}
-              aria-pressed={browserAlertActive}
-              title={
-                notifPerm === 'denied'
-                  ? 'Browser notifications blocked in site settings'
-                  : browserAlertActive
-                  ? 'Desktop browser alerts are on (click to mute)'
-                  : 'Enable desktop browser alerts for table help requests'
-              }
+          <div className="staff-top-controls">
+            <span
+              className={`floor-realtime-pill ${syncMeta.connected ? 'is-live' : ''}`}
+              data-testid="floor-realtime-sync-badge"
+              title="Real-time SSE and store synchronization active"
             >
-              {browserAlertActive ? (
-                <Bell size={15} strokeWidth={2.2} aria-hidden="true" />
-              ) : (
-                <BellOff size={15} strokeWidth={2.2} aria-hidden="true" />
-              )}
-              <span>
-                {notifPerm === 'denied'
-                  ? 'Floor alerts: In-app'
-                  : browserAlertActive
-                  ? 'Browser alerts: On'
-                  : 'Browser alerts: Off'}
+              <span className="floor-realtime-dot" aria-hidden="true" />
+              <Radio size={13} strokeWidth={2.4} aria-hidden="true" />
+              <span>LIVE REAL-TIME</span>
+              <span className="floor-realtime-occ tabular-nums">
+                {floorSummary.occupied}/{floorSummary.total} Active
               </span>
-            </button>
-          )}
+            </span>
+
+            {notifPerm !== 'unsupported' && (
+              <button
+                type="button"
+                className={`staff-alert-toggle ${browserAlertActive ? 'is-on' : ''} ${
+                  notifPerm === 'denied' ? 'is-denied' : ''
+                }`}
+                onClick={handleToggleBrowserAlerts}
+                aria-pressed={browserAlertActive}
+                title={
+                  notifPerm === 'denied'
+                    ? 'Browser notifications blocked in site settings'
+                    : browserAlertActive
+                    ? 'Desktop browser alerts are on (click to mute)'
+                    : 'Enable desktop browser alerts for table help requests'
+                }
+              >
+                {browserAlertActive ? (
+                  <Bell size={15} strokeWidth={2.2} aria-hidden="true" />
+                ) : (
+                  <BellOff size={15} strokeWidth={2.2} aria-hidden="true" />
+                )}
+                <span>
+                  {notifPerm === 'denied'
+                    ? 'Floor alerts: In-app'
+                    : browserAlertActive
+                    ? 'Browser alerts: On'
+                    : 'Browser alerts: Off'}
+                </span>
+              </button>
+            )}
+          </div>
         </div>
 
         {/* Flashing Call Waiter Notification Beacon (activates whenever any table calls waiter/help) */}
@@ -621,15 +677,80 @@ export default function Staff() {
           )}
         </AnimatePresence>
 
+        {/* Real-Time Color-Coded 4-Status Floor Plan Summary Strip (Free, Ordering, Cooking, Eating) */}
+        <section
+          className="floor-status-kpi-grid"
+          aria-label="Real-time table status indicators"
+          data-testid="floor-live-status-dashboard"
+        >
+          {(
+            [
+              {
+                id: 'free' as const,
+                title: 'Free',
+                sub: 'Available for walk-in & QR',
+                count: floorSummary.free,
+                cls: 'is-st-free',
+              },
+              {
+                id: 'ordering' as const,
+                title: 'Ordering',
+                sub: 'New order placed at table',
+                count: floorSummary.ordering,
+                cls: 'is-st-ordering',
+              },
+              {
+                id: 'cooking' as const,
+                title: 'Cooking',
+                sub: 'Prepping in kitchen / pass',
+                count: floorSummary.cooking,
+                cls: 'is-st-cooking',
+              },
+              {
+                id: 'eating' as const,
+                title: 'Eating',
+                sub: 'Food served · guests dining',
+                count: floorSummary.eating,
+                cls: 'is-st-eating',
+              },
+            ] as const
+          ).map((card) => {
+            const isActive = floorFilter === card.id;
+            return (
+              <button
+                key={card.id}
+                type="button"
+                data-testid={`floor-stat-${card.id}`}
+                aria-pressed={isActive}
+                className={`floor-kpi-card ${card.cls} ${isActive ? 'is-active' : ''}`}
+                onClick={() =>
+                  setFloorFilter((curr) => (curr === card.id ? 'all' : card.id))
+                }
+              >
+                <div className="floor-kpi-top">
+                  <span className="floor-kpi-badge">
+                    <span className={`floor-kpi-dot ${card.cls}`} aria-hidden="true" />
+                    <span>{card.title}</span>
+                  </span>
+                  <strong className="floor-kpi-count tabular-nums">{card.count}</strong>
+                </div>
+                <div className="floor-kpi-sub">{card.sub}</div>
+              </button>
+            );
+          })}
+        </section>
+
         <div className="two-col">
-          {/* Left: Dynamic table grid + WhatsApp/Delivery panel */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <section className="d-card floor-map-section" aria-label="Interactive Floor Map">
+          {/* Left: Dynamic table floor plan + WhatsApp/Delivery panel */}
+          <div className="staff-left-col">
+            <section className="d-card floor-map-section" aria-label="Interactive Floor Plan">
               <div className="floor-map-header">
                 <div>
-                  <span className="floor-map-kicker">LIVE SPATIAL TELEMETRY · INDEX.CSS TOKENS</span>
-                  <h2 style={{ fontSize: 20 }}>
-                    Interactive Café Floor Map ({tableNums.length} Tables)
+                  <span className="floor-map-kicker">
+                    REAL-TIME SPATIAL FLOOR PLAN · COLOR-CODED INDICATORS
+                  </span>
+                  <h2 className="floor-map-heading">
+                    Visual Café Floor Plan ({tableNums.length} Tables)
                   </h2>
                 </div>
 
@@ -646,7 +767,7 @@ export default function Staff() {
                       onClick={() => setFloorViewMode('map')}
                     >
                       <MapIcon size={14} strokeWidth={2.3} aria-hidden="true" />
-                      <span>Floor Map</span>
+                      <span>Floor Plan</span>
                     </button>
                     <button
                       type="button"
@@ -680,19 +801,7 @@ export default function Staff() {
               </div>
 
               {showAddTable && (
-                <form
-                  onSubmit={handleAddTable}
-                  style={{
-                    background: '#141442',
-                    border: '1.5px solid var(--gold)',
-                    borderRadius: 14,
-                    padding: 12,
-                    marginBottom: 14,
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: 10,
-                  }}
-                >
+                <form onSubmit={handleAddTable} className="staff-add-table-form">
                   <div className="form-grid-2">
                     <div>
                       <label htmlFor="staff-tbl-num" className="d-label">
@@ -727,7 +836,7 @@ export default function Staff() {
                       {tableErr}
                     </div>
                   )}
-                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+                  <div className="staff-add-table-actions">
                     <button
                       type="button"
                       className="btn-ghost-dark"
@@ -742,7 +851,7 @@ export default function Staff() {
                 </form>
               )}
 
-              {/* High-Level Color-Coded Status Filter Bar (Free, Busy, Waiting, Help) */}
+              {/* Granular Color-Coded Status Filter Bar (All, Free, Ordering, Cooking, Eating, Bill, Help) */}
               <div
                 className="floor-status-filter-bar"
                 role="tablist"
@@ -754,31 +863,43 @@ export default function Staff() {
                       id: 'all',
                       label: 'All Tables',
                       count: floorSummary.total,
-                      dotVar: 'var(--gold)',
+                      dotCls: 'is-all',
                     },
                     {
                       id: 'free',
-                      label: 'Free · Khali',
+                      label: 'Free',
                       count: floorSummary.free,
-                      dotVar: 'var(--st-eating)',
+                      dotCls: 'is-free',
                     },
                     {
-                      id: 'busy',
-                      label: 'Busy · Dining',
-                      count: floorSummary.busy,
-                      dotVar: 'var(--st-eating)',
+                      id: 'ordering',
+                      label: 'Ordering',
+                      count: floorSummary.ordering,
+                      dotCls: 'is-ordering',
                     },
                     {
-                      id: 'waiting',
-                      label: 'Waiting (Order/Bill)',
-                      count: floorSummary.waiting,
-                      dotVar: 'var(--st-cooking)',
+                      id: 'cooking',
+                      label: 'Cooking',
+                      count: floorSummary.cooking,
+                      dotCls: 'is-cooking',
+                    },
+                    {
+                      id: 'eating',
+                      label: 'Eating',
+                      count: floorSummary.eating,
+                      dotCls: 'is-eating',
+                    },
+                    {
+                      id: 'bill',
+                      label: 'Bill',
+                      count: floorSummary.bill,
+                      dotCls: 'is-bill',
                     },
                     {
                       id: 'help',
                       label: 'Help Call',
                       count: floorSummary.help,
-                      dotVar: 'var(--st-help)',
+                      dotCls: 'is-help',
                     },
                   ] as const
                 ).map((f) => (
@@ -794,8 +915,7 @@ export default function Staff() {
                     onClick={() => setFloorFilter(f.id)}
                   >
                     <span
-                      className="floor-status-dot"
-                      style={{ background: f.dotVar }}
+                      className={`floor-status-dot ${f.dotCls}`}
                       aria-hidden="true"
                     />
                     <span>{f.label}</span>
@@ -804,31 +924,31 @@ export default function Staff() {
                 ))}
               </div>
 
-              {/* Granular CSS Status Token Key Bar (directly bound to index.css :root tokens) */}
-              <div className="floor-token-legend" aria-label="Status color token legend">
+              {/* Color-Coded Status Indicator Key Legend */}
+              <div className="floor-token-legend" aria-label="Status color indicator legend">
                 <span className="floor-token-item">
-                  <i className="floor-token-swatch is-free" style={{ borderColor: 'var(--st-eating)' }} />
-                  <span>Free (Khali)</span>
+                  <i className="floor-token-swatch is-free" />
+                  <span>Free (Teal Dashed)</span>
                 </span>
                 <span className="floor-token-item">
-                  <i className="floor-token-swatch" style={{ background: 'var(--st-eating)' }} />
-                  <span>Busy · Eating</span>
+                  <i className="floor-token-swatch is-ordering" />
+                  <span>Ordering (Sky Blue)</span>
                 </span>
                 <span className="floor-token-item">
-                  <i className="floor-token-swatch" style={{ background: 'var(--st-ordering)' }} />
-                  <span>Waiting · Ordering</span>
+                  <i className="floor-token-swatch is-cooking" />
+                  <span>Cooking (Saffron Amber)</span>
                 </span>
                 <span className="floor-token-item">
-                  <i className="floor-token-swatch" style={{ background: 'var(--st-cooking)' }} />
-                  <span>Waiting · Cooking</span>
+                  <i className="floor-token-swatch is-eating" />
+                  <span>Eating (Emerald Green)</span>
                 </span>
                 <span className="floor-token-item">
-                  <i className="floor-token-swatch" style={{ background: 'var(--st-bill)' }} />
-                  <span>Waiting · Bill</span>
+                  <i className="floor-token-swatch is-bill" />
+                  <span>Bill (Violet)</span>
                 </span>
                 <span className="floor-token-item">
-                  <i className="floor-token-swatch is-pulse" style={{ background: 'var(--st-help)' }} />
-                  <span>Waiting · Help Call</span>
+                  <i className="floor-token-swatch is-help is-pulse" />
+                  <span>Help Call (Coral Flash)</span>
                 </span>
               </div>
 
@@ -943,6 +1063,7 @@ export default function Staff() {
                                   layout,
                                   bill,
                                   orders: tOrders,
+                                  itemCount,
                                   calls: tCalls,
                                   hasReadyOrder,
                                 } = node;
@@ -953,11 +1074,11 @@ export default function Staff() {
                                 const waiterCall = tCalls.find((c) =>
                                   isExplicitWaiterCall(c.kind)
                                 );
-                                const callBadgeText = waiterCall
+                                const statusDisplayLabel = waiterCall
                                   ? 'CALL WAITER'
                                   : isCalling
                                   ? normalizeHelpKind(tCalls[0].kind).toUpperCase()
-                                  : meta.bucketLabel;
+                                  : meta.displayStatus;
 
                                 const topChairs = Math.ceil(layout.seats / 2);
                                 const bottomChairs = Math.floor(layout.seats / 2);
@@ -971,14 +1092,9 @@ export default function Staff() {
                                     data-table={t}
                                     data-floor-bucket={meta.bucket}
                                     data-floor-status={st}
+                                    data-display-status={meta.displayStatus}
                                     data-status-token={meta.tokenVar}
                                     data-calling={isCalling ? 'true' : 'false'}
-                                    style={
-                                      {
-                                        '--table-token': meta.tokenVar,
-                                        '--table-token-bg': meta.bgTokenVar,
-                                      } as React.CSSProperties
-                                    }
                                     className={`floor-table-node is-bucket-${meta.bucket} is-st-${st} is-shape-${layout.shape} ${
                                       isSel ? 'selected' : ''
                                     } ${isCalling ? 'table-tile-flashing' : ''} ${
@@ -992,7 +1108,7 @@ export default function Staff() {
                                       setDraft([]);
                                     }}
                                     aria-pressed={isSel}
-                                    aria-label={`Table ${t} (${meta.bucketLabel}) — ${meta.statusHeadline}`}
+                                    aria-label={`Table ${t} (${meta.displayStatus}) — ${meta.statusHeadline}`}
                                   >
                                     {/* Top Chairs */}
                                     <div className="floor-chair-row is-top" aria-hidden="true">
@@ -1039,18 +1155,51 @@ export default function Staff() {
                                         )}
                                       </div>
 
-                                      {/* Color-Coded Status Token Badge */}
+                                      {/* Color-Coded Status Indicator Pill ('Free', 'Ordering', 'Cooking', 'Eating') */}
                                       <div className="floor-table-badge-row">
                                         <span
                                           className={`floor-token-badge st-${st} ${
                                             isCalling ? 'st-tag-flashing' : ''
                                           }`}
                                         >
-                                          {callBadgeText}
+                                          <span
+                                            className={`floor-indicator-dot is-${st}`}
+                                            aria-hidden="true"
+                                          />
+                                          <span>{statusDisplayLabel}</span>
                                         </span>
-                                        {hasReadyOrder && !isCalling && (
-                                          <span className="floor-ready-dot" title="Order ready to serve" />
-                                        )}
+                                        {hasReadyOrder && !isCalling ? (
+                                          <span
+                                            className="floor-ready-pill"
+                                            title="Order ready at kitchen pass"
+                                          >
+                                            Ready!
+                                          </span>
+                                        ) : itemCount > 0 ? (
+                                          <span className="floor-item-cnt tabular-nums">
+                                            {itemCount} {itemCount === 1 ? 'item' : 'items'}
+                                          </span>
+                                        ) : null}
+                                      </div>
+
+                                      {/* 4-Stage Real-Time Lifecycle Progress Bar (Free -> Ordering -> Cooking -> Eating) */}
+                                      <div
+                                        className="floor-stage-track"
+                                        aria-label={`Stage: ${meta.displayStatus}`}
+                                      >
+                                        {STAGE_LABELS.map((lbl, sIdx) => (
+                                          <span
+                                            key={lbl}
+                                            className={`floor-stage-seg ${
+                                              sIdx === meta.stageIndex
+                                                ? 'is-current'
+                                                : sIdx < meta.stageIndex
+                                                ? 'is-done'
+                                                : ''
+                                            }`}
+                                            title={lbl}
+                                          />
+                                        ))}
                                       </div>
 
                                       {/* Table Footer: Bill / Waiter & Guest Name */}
@@ -1092,21 +1241,23 @@ export default function Staff() {
                       })}
                   </div>
 
-                  {/* Selected Table Live Quick-Inspector Dock */}
+                  {/* Selected Table Live Quick-Inspector Dock with One-Tap Status Transitions */}
                   {selectedTableNode && (
                     <div
-                      className="floor-inspector-dock"
+                      className={`floor-inspector-dock is-st-${selectedTableNode.st}`}
                       data-testid="floor-inspector-dock"
-                      style={
-                        {
-                          '--table-token': selectedTableNode.meta.tokenVar,
-                        } as React.CSSProperties
-                      }
                     >
                       <div className="floor-inspector-info">
                         <span className="floor-inspector-badge">
-                          T{selectedTableNode.num} · {selectedTableNode.layout.zoneLabel} (
-                          {selectedTableNode.layout.seats} Seats)
+                          <span
+                            className={`floor-indicator-dot is-${selectedTableNode.st}`}
+                            aria-hidden="true"
+                          />
+                          <span>
+                            T{selectedTableNode.num} · {selectedTableNode.meta.displayStatus} ·{' '}
+                            {selectedTableNode.layout.zoneLabel} ({selectedTableNode.layout.seats}{' '}
+                            Seats)
+                          </span>
                         </span>
                         <div className="floor-inspector-title">
                           <strong>{selectedTableNode.meta.statusHeadline}</strong>
@@ -1131,25 +1282,56 @@ export default function Staff() {
                             <span>Attend Call ({selectedTableNode.calls.length})</span>
                           </button>
                         )}
-                        {selectedTableNode.orders
-                          .filter((o) => o.status === 'ready')
-                          .map((ro) => (
-                            <button
-                              key={ro.id}
-                              type="button"
-                              className="btn btn-sm btn-green"
-                              onClick={() =>
-                                setOrderStatus(
-                                  ro.id,
-                                  'served',
-                                  waiterOf(state, selectedTableNode.num)
-                                )
-                              }
-                            >
-                              <UtensilsCrossed size={13} strokeWidth={2.4} aria-hidden="true" />
-                              <span>Serve #{shortId(ro.id)}</span>
-                            </button>
-                          ))}
+
+                        {selectedTableNode.st === 'free' && (
+                          <button
+                            type="button"
+                            data-testid="inspector-quick-order-btn"
+                            className="btn btn-sm"
+                            onClick={() => handleQuickStartOrder(selectedTableNode.num)}
+                          >
+                            <Plus size={13} strokeWidth={2.5} aria-hidden="true" />
+                            <span>Quick Order (Set Ordering)</span>
+                          </button>
+                        )}
+
+                        {selectedTableNode.orders.some((o) => o.status === 'new') && (
+                          <button
+                            type="button"
+                            data-testid="inspector-start-cooking-btn"
+                            className="btn btn-sm"
+                            onClick={() => handleStartCookingTable(selectedTableNode.num)}
+                          >
+                            <Flame size={13} strokeWidth={2.4} aria-hidden="true" />
+                            <span>Start Cooking</span>
+                          </button>
+                        )}
+
+                        {selectedTableNode.orders.some(
+                          (o) => o.status === 'cooking' || o.status === 'ready'
+                        ) && (
+                          <button
+                            type="button"
+                            data-testid="inspector-mark-served-btn"
+                            className="btn btn-sm btn-green"
+                            onClick={() => handleMarkServedTable(selectedTableNode.num)}
+                          >
+                            <UtensilsCrossed size={13} strokeWidth={2.4} aria-hidden="true" />
+                            <span>Mark Served (Set Eating)</span>
+                          </button>
+                        )}
+
+                        {selectedTableNode.st === 'eating' && (
+                          <button
+                            type="button"
+                            data-testid="inspector-set-free-btn"
+                            className="btn btn-sm btn-green"
+                            onClick={() => handleSetTableFree(selectedTableNode.num, 'Cash')}
+                          >
+                            <Check size={13} strokeWidth={2.5} aria-hidden="true" />
+                            <span>Collect &amp; Set Free</span>
+                          </button>
+                        )}
                       </div>
                     </div>
                   )}
@@ -1176,6 +1358,8 @@ export default function Staff() {
                         data-testid={`staff-table-tile-${t}`}
                         data-table={t}
                         data-floor-bucket={meta.bucket}
+                        data-floor-status={st}
+                        data-display-status={meta.displayStatus}
                         data-status-token={meta.tokenVar}
                         data-calling={isCalling ? 'true' : 'false'}
                         className={`table-tile st-border-${st} ${isSel ? 'selected' : ''} ${
@@ -1214,7 +1398,8 @@ export default function Staff() {
                           )}
                         </div>
                         <span className={`st-tag st-${st} ${isCalling ? 'st-tag-flashing' : ''}`}>
-                          {callBadgeText}
+                          <span className={`floor-indicator-dot is-${st}`} aria-hidden="true" />
+                          <span>{callBadgeText}</span>
                         </span>
                         <div className="table-tile-bill tabular-nums">
                           {st !== 'free' && bill > 0 ? fmt(bill) : waiterOf(state, t)}
@@ -1230,17 +1415,8 @@ export default function Staff() {
             </section>
 
             <section className="d-card" aria-label="WhatsApp and Delivery orders">
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: 10,
-                  flexWrap: 'wrap',
-                  marginBottom: 12,
-                }}
-              >
-                <h2 className="icon-heading" style={{ fontSize: 19 }}>
+              <div className="staff-wa-header">
+                <h2 className="icon-heading staff-wa-heading">
                   <MessageCircle size={18} strokeWidth={2.2} color="#5BE39A" aria-hidden="true" />
                   <span>WhatsApp / Delivery</span>
                 </h2>
@@ -1260,25 +1436,10 @@ export default function Staff() {
               {activeWhatsApp.length === 0 ? (
                 <p className="dark-sub">Abhi koi active WhatsApp delivery order nahi.</p>
               ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <div className="staff-wa-list">
                   {activeWhatsApp.map((o) => (
-                    <div
-                      key={o.id}
-                      style={{
-                        background: '#141442',
-                        border: '1px solid var(--d-border)',
-                        borderRadius: 12,
-                        padding: 12,
-                      }}
-                    >
-                      <div
-                        style={{
-                          display: 'flex',
-                          justifyContent: 'space-between',
-                          alignItems: 'center',
-                          gap: 8,
-                        }}
-                      >
+                    <div key={o.id} className="staff-order-card">
+                      <div className="staff-order-card-head">
                         <strong>
                           #{shortId(o.id)} · {o.customer || 'Delivery'}
                         </strong>
@@ -1286,7 +1447,7 @@ export default function Staff() {
                           {o.status}
                         </span>
                       </div>
-                      <div className="dark-sub" style={{ marginTop: 4 }}>
+                      <div className="dark-sub staff-wa-lines">
                         {o.lines
                           .map((l) => `${l.qty}× ${byId(l.itemId, state.menu).name}`)
                           .join(', ')}{' '}
@@ -1295,8 +1456,7 @@ export default function Staff() {
                       {o.status === 'ready' && (
                         <button
                           type="button"
-                          className="btn btn-sm btn-green"
-                          style={{ marginTop: 8 }}
+                          className="btn btn-sm btn-green staff-order-action-btn"
                           onClick={() => setOrderStatus(o.id, 'served', 'Delivery')}
                         >
                           Served ✓
@@ -1311,22 +1471,16 @@ export default function Staff() {
 
           {/* Right: Selected table detail */}
           <section className="d-card" aria-label={`Table ${activeTable} details`}>
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                gap: 10,
-                marginBottom: 14,
-                flexWrap: 'wrap',
-              }}
-            >
+            <div className="staff-detail-header">
               <div>
-                <h2 style={{ fontSize: 24 }}>Table {activeTable}</h2>
+                <h2 className="staff-detail-title">Table {activeTable}</h2>
                 <p className="dark-sub">Waiter: {waiterOf(state, activeTable)}</p>
               </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <span className={`st-tag st-${selStatus}`}>{STATUS_WORD[selStatus]}</span>
+              <div className="staff-detail-header-actions">
+                <span className={`st-tag st-${selStatus}`} data-testid="selected-table-status-tag">
+                  <span className={`floor-indicator-dot is-${selStatus}`} aria-hidden="true" />
+                  <span>{STATUS_WORD[selStatus]}</span>
+                </span>
                 <button
                   type="button"
                   className="btn-ghost-dark"
@@ -1370,29 +1524,14 @@ export default function Staff() {
             )}
 
             {selOrders.length === 0 ? (
-              <p className="dark-sub" style={{ marginBottom: 16 }}>
-                Table khaali hai. Neeche se waiter order add kar sakta hai.
+              <p className="dark-sub staff-empty-note">
+                Table khaali (Free) hai. Neeche se waiter order add kar sakta hai.
               </p>
             ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 16 }}>
+              <div className="staff-orders-stack">
                 {selOrders.map((o) => (
-                  <div
-                    key={o.id}
-                    style={{
-                      background: '#141442',
-                      border: '1px solid var(--d-border)',
-                      borderRadius: 12,
-                      padding: 12,
-                    }}
-                  >
-                    <div
-                      style={{
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                        marginBottom: 6,
-                      }}
-                    >
+                  <div key={o.id} className="staff-order-card">
+                    <div className="staff-order-card-head">
                       <span className="dark-sub">Order #{shortId(o.id)}</span>
                       <span
                         className={`st-tag st-${
@@ -1403,19 +1542,17 @@ export default function Staff() {
                             : o.status
                         }`}
                       >
-                        {o.status}
+                        {o.status === 'new'
+                          ? 'Ordering'
+                          : o.status === 'cooking'
+                          ? 'Cooking'
+                          : o.status === 'ready'
+                          ? 'Cooking · Ready'
+                          : 'Eating'}
                       </span>
                     </div>
                     {o.lines.map((l, idx) => (
-                      <div
-                        key={`${l.itemId}-${idx}`}
-                        style={{
-                          display: 'flex',
-                          justifyContent: 'space-between',
-                          fontSize: 14,
-                          padding: '2px 0',
-                        }}
-                      >
+                      <div key={`${l.itemId}-${idx}`} className="staff-order-line">
                         <div>
                           <span>
                             {l.qty}× {byId(l.itemId, state.menu).name}
@@ -1423,50 +1560,55 @@ export default function Staff() {
                             {l.deal ? ' (Deal)' : ''}
                           </span>
                           {l.note && (
-                            <div style={{ fontSize: 11.5, color: 'var(--gold)', fontWeight: 600 }}>
-                              Note: {l.note}
-                            </div>
+                            <div className="staff-order-note">Note: {l.note}</div>
                           )}
                         </div>
                         <span>{fmt(linePrice(l, state.menu))}</span>
                       </div>
                     ))}
-                    {o.status === 'ready' && (
-                      <button
-                        type="button"
-                        className="btn btn-sm btn-green"
-                        style={{ marginTop: 8 }}
-                        onClick={() => setOrderStatus(o.id, 'served', waiterOf(state, activeTable))}
-                      >
-                        Served ✓
-                      </button>
-                    )}
+                    <div className="staff-order-actions-row">
+                      {o.status === 'new' && (
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          onClick={() =>
+                            setOrderStatus(o.id, 'cooking', waiterOf(state, activeTable))
+                          }
+                        >
+                          <Flame size={13} strokeWidth={2.4} aria-hidden="true" />
+                          <span>Start Cooking</span>
+                        </button>
+                      )}
+                      {(o.status === 'new' ||
+                        o.status === 'cooking' ||
+                        o.status === 'ready') && (
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-green"
+                          onClick={() =>
+                            setOrderStatus(o.id, 'served', waiterOf(state, activeTable))
+                          }
+                        >
+                          <Check size={13} strokeWidth={2.5} aria-hidden="true" />
+                          <span>Mark Served (Eating)</span>
+                        </button>
+                      )}
+                    </div>
                   </div>
                 ))}
 
-                <div
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    paddingTop: 10,
-                    borderTop: '1px solid var(--d-border)',
-                    fontSize: 18,
-                    fontFamily: 'var(--f-d)',
-                    fontWeight: 800,
-                  }}
-                >
+                <div className="staff-bill-total-row">
                   <span>Total</span>
-                  <span style={{ color: 'var(--gold)' }}>{fmt(selBill)}</span>
+                  <span className="staff-bill-total-val">{fmt(selBill)}</span>
                 </div>
 
-                <div className="chip-row" style={{ marginTop: 4 }}>
+                <div className="chip-row">
                   {STAFF_METHODS.map((m) => (
                     <button
                       key={m}
                       type="button"
                       className="btn btn-sm"
-                      onClick={() => collectFull(activeTable, m)}
+                      onClick={() => handleSetTableFree(activeTable, m)}
                     >
                       Collect · {m}
                     </button>
@@ -1476,24 +1618,14 @@ export default function Staff() {
             )}
 
             {/* Add dish quick search & category picker */}
-            <div style={{ borderTop: '1px solid var(--d-border)', paddingTop: 14 }}>
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: 10,
-                  marginBottom: 10,
-                  flexWrap: 'wrap',
-                }}
-              >
-                <h3 style={{ fontSize: 17 }}>Add dish</h3>
-                <div className="d-search-wrap" style={{ maxWidth: 220, width: '100%' }}>
+            <div className="staff-add-dish-box">
+              <div className="staff-add-dish-header">
+                <h3 className="staff-add-dish-title">Add dish</h3>
+                <div className="d-search-wrap staff-dish-search">
                   <Search size={14} strokeWidth={2.2} className="d-search-icon" aria-hidden="true" />
                   <input
                     type="search"
-                    className="d-input d-input-search"
-                    style={{ padding: '7px 11px 7px 32px', fontSize: 13 }}
+                    className="d-input d-input-search staff-dish-search-input"
                     value={menuSearch}
                     onChange={(e) => setMenuSearch(e.target.value)}
                     placeholder="Search dish…"
@@ -1502,7 +1634,7 @@ export default function Staff() {
                 </div>
               </div>
 
-              <div className="chip-row" style={{ marginBottom: 10 }} role="tablist" aria-label="Dish categories">
+              <div className="chip-row staff-cat-row" role="tablist" aria-label="Dish categories">
                 {(['ALL', ...menuCats] as string[]).map((cat) => (
                   <button
                     key={cat}
@@ -1517,7 +1649,7 @@ export default function Staff() {
                 ))}
               </div>
 
-              <div className="chip-row" style={{ marginBottom: 12 }}>
+              <div className="chip-row staff-dish-chips">
                 {filteredWaiterMenu.length === 0 ? (
                   <p className="dark-sub">Koi dish nahi mili.</p>
                 ) : (
@@ -1555,28 +1687,15 @@ export default function Staff() {
                     animate={{ opacity: 1, y: 0, scale: 1 }}
                     exit={{ opacity: 0, y: -8, scale: 0.97 }}
                     transition={SPRING}
-                    style={{
-                      background: '#141442',
-                      border: '1px solid var(--gold)',
-                      borderRadius: 12,
-                      padding: 12,
-                    }}
+                    className="staff-draft-box"
                   >
-                    <div
-                      style={{
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                        marginBottom: 8,
-                      }}
-                    >
-                      <span style={{ fontSize: 13, color: 'var(--gold)', fontWeight: 700 }}>
+                    <div className="staff-draft-head">
+                      <span className="staff-draft-title">
                         Draft order (Table {activeTable})
                       </span>
                       <button
                         type="button"
-                        className="btn-ghost-dark"
-                        style={{ padding: '3px 9px', fontSize: 12 }}
+                        className="btn-ghost-dark staff-draft-clear"
                         onClick={() => setDraft([])}
                       >
                         Clear
@@ -1593,14 +1712,7 @@ export default function Staff() {
                             animate={{ opacity: 1, x: 0 }}
                             exit={{ opacity: 0, x: 8 }}
                             transition={SPRING}
-                            style={{
-                              display: 'flex',
-                              justifyContent: 'space-between',
-                              alignItems: 'center',
-                              gap: 8,
-                              padding: '5px 0',
-                              fontSize: 14,
-                            }}
+                            className="staff-draft-line"
                           >
                             <span className="dish-inline-label">
                               <DishThumb
@@ -1615,23 +1727,21 @@ export default function Staff() {
                                 {item.name} ({fmt(linePrice(l, state.menu))})
                               </span>
                             </span>
-                            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                            <div className="staff-draft-qty-controls">
                               <button
                                 type="button"
-                                className="crm-pts-btn"
-                                style={{ minWidth: 28, height: 28 }}
+                                className="crm-pts-btn staff-qty-btn"
                                 aria-label={`Kam karo ${item.name}`}
                                 onClick={() => setDraftItemQty(l.itemId, l.qty - 1)}
                               >
                                 <Minus size={13} strokeWidth={2.5} aria-hidden="true" />
                               </button>
-                              <span className="tabular-nums" style={{ minWidth: 18, textAlign: 'center', fontWeight: 700 }}>
+                              <span className="tabular-nums staff-draft-qty-val">
                                 {l.qty}
                               </span>
                               <button
                                 type="button"
-                                className="crm-pts-btn add"
-                                style={{ minWidth: 28, height: 28 }}
+                                className="crm-pts-btn add staff-qty-btn"
                                 aria-label={`Badhao ${item.name}`}
                                 onClick={() => setDraftItemQty(l.itemId, l.qty + 1)}
                               >
@@ -1639,8 +1749,7 @@ export default function Staff() {
                               </button>
                               <button
                                 type="button"
-                                className="btn-ghost-dark"
-                                style={{ padding: '4px 7px' }}
+                                className="btn-ghost-dark staff-draft-rm"
                                 aria-label={`Remove ${item.name} from draft`}
                                 onClick={() => removeDraftItem(l.itemId)}
                               >
@@ -1653,8 +1762,7 @@ export default function Staff() {
                     </AnimatePresence>
                     <motion.button
                       type="button"
-                      className="btn big"
-                      style={{ marginTop: 10 }}
+                      className="btn big staff-draft-send"
                       whileTap={{ scale: 0.97 }}
                       transition={SPRING}
                       onClick={handleSendDraft}

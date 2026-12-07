@@ -4,6 +4,7 @@ import { Check, Copy, Download, QrCode, UtensilsCrossed, X } from 'lucide-react'
 import { BRAND } from '../data';
 import { buildTableQrUrl } from '../landingSummary';
 import { showSakugaToast } from '../sakuga';
+import { useStore } from '../store';
 import { playAnimeSfx } from '../themeAudio';
 import { SPRING } from '../ui';
 import { FoodQr, renderFoodQrStandeePng } from './FoodQr';
@@ -53,13 +54,16 @@ export default function TableQrSheet({
     }
   }
 
+  const state = useStore();
+  const brandName = (state.brandName || BRAND).trim();
+
   async function handleDownload() {
     if (!tableUrl || tableNum === null || downloading) return;
     setDownloading(true);
     try {
       const dataUrl = await renderFoodQrStandeePng(
         tableUrl,
-        `${BRAND} · Table ${tableNum}`,
+        `${brandName} · Table ${tableNum}`,
         `Table ${tableNum} par scan karo aur seedha order bhejo`
       );
       if (dataUrl) {
@@ -121,7 +125,7 @@ export default function TableQrSheet({
                 <span>TABLE {tableNum} DIRECT QR</span>
               </div>
               <div className="table-qr-standee-sub">
-                {BRAND}
+                {brandName}
                 {waiterName ? ` · Waiter: ${waiterName}` : ''}
               </div>
               <div className="table-qr-plate" data-testid={`table-qr-svg-${tableNum}`}>

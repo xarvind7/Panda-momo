@@ -7,6 +7,7 @@ import {
   makeSeed,
   nid,
   setMenu,
+  type BrandConfig,
   type CustomerRecord,
   type Line,
   type MenuItem,
@@ -866,6 +867,27 @@ export function deleteCustomerRecord(phone: string): void {
   });
 }
 
+export function importCustomersBulk(
+  rows: Array<{
+    name: string;
+    phone: string;
+    tags?: string[];
+    loyaltyPoints?: number;
+  }>
+): { ok: boolean; added: number; updated: number; error?: string } {
+  const res = dispatchAction({
+    type: 'importCustomersBulk',
+    payload: { rows },
+  });
+  const meta = (res.meta as { ok?: boolean; added?: number; updated?: number } | undefined) || {};
+  return {
+    ok: Boolean(meta.ok),
+    added: meta.added ?? 0,
+    updated: meta.updated ?? 0,
+    error: res.error,
+  };
+}
+
 export function placeOrder(
   table: number | null,
   lines: Line[],
@@ -1040,6 +1062,17 @@ export function updateStaffAccessCode(
     payload: { rawCode },
   });
   return res.meta as { ok: true; code: string } | { ok: false; error: string };
+}
+
+export function updateBranding(
+  rawName: string,
+  rawLogo: string
+): { ok: true; branding: BrandConfig } | { ok: false; error: string } {
+  const res = dispatchAction({
+    type: 'updateBranding',
+    payload: { rawName, rawLogo },
+  });
+  return res.meta as { ok: true; branding: BrandConfig } | { ok: false; error: string };
 }
 
 export function savePromoOffer(input: {

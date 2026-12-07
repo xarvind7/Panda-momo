@@ -18,6 +18,7 @@ import {
   type PaidReceipt,
 } from '../data';
 import { ChaiGlass, Logo, SPRING } from '../ui';
+import { useStore } from '../store';
 import { playAnimeSfx } from '../themeAudio';
 import { showSakugaToast } from '../sakuga';
 
@@ -66,6 +67,9 @@ export default function GuestThankYouCard({
   const [burstKey, setBurstKey] = useState(1);
   const [copiedPass, setCopiedPass] = useState(false);
 
+  const state = useStore();
+  const brandName = (state.brandName || BRAND).trim();
+
   const farewell = useMemo(
     () =>
       buildPostBillFarewell({
@@ -76,8 +80,9 @@ export default function GuestThankYouCard({
         visits,
         loyaltyPoints,
         reviewSubmitted,
+        brandName,
       }),
-    [guestName, guestPhone, receipt, table, visits, loyaltyPoints, reviewSubmitted]
+    [guestName, guestPhone, receipt, table, visits, loyaltyPoints, reviewSubmitted, brandName]
   );
 
   const confettiPieces = useMemo<ConfettiPiece[]>(() => {
@@ -115,7 +120,7 @@ export default function GuestThankYouCard({
   };
 
   const handleCopyPass = async () => {
-    const shareText = `${BRAND} VIP Welcome Pass: ${farewell.nextVisitPassCode} (${farewell.displayName} · ${farewell.totalLoyaltyPoints} Loyalty Pts)`;
+    const shareText = `${brandName} VIP Welcome Pass: ${farewell.nextVisitPassCode} (${farewell.displayName} · ${farewell.totalLoyaltyPoints} Loyalty Pts)`;
     try {
       if (navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(shareText);
@@ -247,7 +252,7 @@ export default function GuestThankYouCard({
               {farewell.comebackTitle}
             </h3>
             <span className="thankyou-comeback-kicker">
-              {BRAND} Café · Garma-Garam Chai & Momos
+              {brandName} Café · Garma-Garam Chai & Momos
             </span>
           </div>
         </div>

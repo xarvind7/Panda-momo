@@ -41,6 +41,8 @@ import {
   useOnlineStatus,
   usePWAInstall,
 } from './pwaInstall';
+import { BRAND } from './data';
+import { useStore } from './store';
 const FoodQr = lazy(() =>
   import('./components/FoodQr').then((m) => ({ default: m.FoodQr }))
 );
@@ -242,7 +244,9 @@ export function DishThumb({
       {showImg ? (
         <img
           src={img}
-          alt={decorative ? '' : alt}
+          alt={decorative ? '' : `${alt} – Panda Momo & Chaipanda Rajnagar`}
+          width={typeof size === 'number' ? size : 64}
+          height={typeof size === 'number' ? size : 64}
           referrerPolicy="no-referrer"
           loading="lazy"
           decoding="async"
@@ -257,7 +261,46 @@ export function DishThumb({
   );
 }
 
-export function Logo({ size = 48 }: { size?: number }) {
+export function Logo({
+  size = 48,
+  logoOverride,
+}: {
+  size?: number;
+  logoOverride?: string;
+}) {
+  const state = useStore();
+  const activeLogo = (logoOverride !== undefined ? logoOverride : state.brandLogo || '').trim();
+  const activeBrand = (state.brandName || BRAND).trim();
+  const [imgErr, setImgErr] = useState(false);
+
+  useEffect(() => {
+    setImgErr(false);
+  }, [activeLogo]);
+
+  if (activeLogo && !imgErr) {
+    return (
+      <span
+        className="cp-logo cp-logo-custom"
+        data-testid="custom-brand-logo"
+        style={{
+          width: size,
+          height: size,
+          borderRadius: Math.max(8, Math.round(size * 0.28)),
+        }}
+      >
+        <img
+          src={activeLogo}
+          alt={`${activeBrand} logo`}
+          className="cp-logo-custom-img"
+          width={size}
+          height={size}
+          referrerPolicy="no-referrer"
+          onError={() => setImgErr(true)}
+        />
+      </span>
+    );
+  }
+
   return (
     <svg
       width={size}
@@ -266,6 +309,7 @@ export function Logo({ size = 48 }: { size?: number }) {
       fill="none"
       aria-hidden="true"
       className="cp-logo"
+      data-testid="default-panda-logo"
     >
       <rect width="48" height="48" rx="14" fill="#1B1A4A" />
       {/* Subtle gold halo behind panda */}
@@ -604,6 +648,8 @@ export function PWAInstallButton({
     return null;
   }
 
+  const state = useStore();
+  const brandName = (state.brandName || BRAND).trim();
   const steps = getApkInstallSteps(activeTab);
 
   async function handleInstallClick() {
@@ -611,7 +657,7 @@ export function PWAInstallButton({
       const accepted = await triggerNativeInstall();
       if (accepted) {
         playAnimeSfx('fanfare', { force: true });
-        showSakugaToast('Panda Momo APK / App install ho gaya!', 'green', 'INSTALLED!');
+        showSakugaToast(`${brandName} APK / App install ho gaya!`, 'green', 'INSTALLED!');
         return;
       }
     }
@@ -685,7 +731,7 @@ export function PWAInstallButton({
                       <div>
                         <span className="apk-modal-kicker">ANDROID WEBAPK · IOS · PWA</span>
                         <h3 id="apk-modal-title" className="apk-modal-title">
-                          Install Panda Momo APK
+                          Install {brandName} APK
                         </h3>
                       </div>
                     </div>
@@ -748,7 +794,7 @@ export function PWAInstallButton({
                             const ok = await triggerNativeInstall();
                             if (ok) {
                               playAnimeSfx('fanfare', { force: true });
-                              showSakugaToast('Panda Momo APK install ho gaya!', 'green', 'APK READY!');
+                              showSakugaToast(`${brandName} APK install ho gaya!`, 'green', 'APK READY!');
                               setOpen(false);
                             }
                           }}
@@ -845,6 +891,8 @@ export function ThemeAndSoundControls({
 
   return (
     <div className={`mode-controls ${compact ? 'is-compact' : ''} ${className}`.trim()}>
+      <PWAInstallButton compact={compact} />
+
       <button
         type="button"
         className={`theme-mode-btn ${isDark ? 'is-dark' : 'is-normal'}`}
@@ -895,7 +943,7 @@ const DEV_GITHUB = 'https://github.com/xarvind7';
 const DEV_INSTAGRAM_HANDLE = '@xarvind07';
 const DEV_INSTAGRAM_URL = 'https://instagram.com/xarvind07';
 
-/** Compact Contact Developer button that opens a small, sleek Developer Info card on tap. */
+/** Compact Contact Developer button that opens a tiny floating Sci-Fi holographic popover near the button without covering the page. */
 export function DeveloperContactButton({
   dark = false,
   compact = false,
@@ -905,6 +953,8 @@ export function DeveloperContactButton({
 }) {
   const [open, setOpen] = useState(false);
   const [copiedKey, setCopiedKey] = useState<'wa' | 'ig' | 'gh' | null>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const cardRef = useRef<HTMLDivElement | null>(null);
 
   async function handleCopy(text: string, key: 'wa' | 'ig' | 'gh', label: string) {
     try {
@@ -953,9 +1003,14 @@ export function DeveloperContactButton({
     },
   ];
 
-  function openModal() {
-    setOpen(true);
-    playAnimeSfx('whoosh', { force: true });
+  function toggleModal() {
+    if (open) {
+      setOpen(false);
+      playAnimeSfx('popClose', { force: true });
+    } else {
+      setOpen(true);
+      playAnimeSfx('whoosh', { force: true });
+    }
   }
 
   function closeModal() {
@@ -965,6 +1020,38 @@ export function DeveloperContactButton({
 
   useEffect(() => {
     if (!open) return;
+
+    const updateAnchor = () => {
+      const btn = triggerRef.current;
+      const card = cardRef.current;
+      if (!btn || !card) return;
+      const rect = btn.getBoundingClientRect();
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const cardW = Math.min(258, vw - 20);
+      const cardH = 192;
+
+      let left = rect.right - cardW;
+      if (left < 10) left = Math.max(10, rect.left);
+      if (left + cardW > vw - 10) left = Math.max(10, vw - cardW - 10);
+
+      const spaceAbove = rect.top;
+      const openAbove = spaceAbove >= cardH + 14 || spaceAbove > vh - rect.bottom;
+
+      card.style.setProperty('--dev-pop-left', `${Math.round(left)}px`);
+      if (openAbove) {
+        const bottom = Math.max(10, Math.min(vh - cardH - 10, vh - rect.top + 8));
+        card.style.setProperty('--dev-pop-bottom', `${Math.round(bottom)}px`);
+        card.style.setProperty('--dev-pop-top', 'auto');
+      } else {
+        const top = Math.max(10, Math.min(vh - cardH - 10, rect.bottom + 8));
+        card.style.setProperty('--dev-pop-top', `${Math.round(top)}px`);
+        card.style.setProperty('--dev-pop-bottom', 'auto');
+      }
+    };
+
+    updateAnchor();
+    const raf = window.requestAnimationFrame(updateAnchor);
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setOpen(false);
@@ -972,14 +1059,23 @@ export function DeveloperContactButton({
       }
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    window.addEventListener('resize', updateAnchor);
+    window.addEventListener('scroll', updateAnchor, true);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('resize', updateAnchor);
+      window.removeEventListener('scroll', updateAnchor, true);
+    };
   }, [open]);
 
   return (
     <>
       <button
+        ref={triggerRef}
         type="button"
         data-testid="contact-developer-btn"
+        aria-expanded={open}
         className={[
           'dev-trigger-btn',
           dark ? 'dev-trigger-dark' : '',
@@ -987,7 +1083,7 @@ export function DeveloperContactButton({
         ]
           .filter(Boolean)
           .join(' ')}
-        onClick={openModal}
+        onClick={toggleModal}
       >
         <Code2 size={14} strokeWidth={2.2} aria-hidden="true" />
         <span>Contact Developer</span>
@@ -997,49 +1093,42 @@ export function DeveloperContactButton({
         createPortal(
           <AnimatePresence>
             {open && (
-              <motion.div
-                className="modal-backdrop dev-modal-backdrop dev-scifi-backdrop"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0, transition: { duration: 0.16 } }}
-                transition={{ duration: 0.22 }}
+              <div
+                className="dev-scifi-backdrop"
                 onClick={closeModal}
+                aria-hidden="false"
               >
                 <motion.div
+                  ref={cardRef}
                   role="dialog"
-                  aria-modal="true"
+                  aria-modal="false"
                   aria-labelledby="dev-modal-title"
                   data-testid="dev-compact-modal"
                   className="dev-modal dev-scifi-card"
                   initial={{
                     opacity: 0,
-                    scaleY: 0.1,
-                    scaleX: 0.78,
-                    y: 26,
-                    rotateX: 24,
-                    filter: 'brightness(2.1) blur(5px)',
+                    scale: 0.78,
+                    y: 10,
+                    filter: 'brightness(1.85) blur(3px)',
                   }}
                   animate={{
                     opacity: 1,
-                    scaleY: 1,
-                    scaleX: 1,
+                    scale: 1,
                     y: 0,
-                    rotateX: 0,
                     filter: 'brightness(1) blur(0px)',
                   }}
                   exit={{
                     opacity: 0,
-                    scaleY: 0.08,
-                    scaleX: 0.84,
-                    y: 12,
-                    filter: 'brightness(1.8) blur(4px)',
-                    transition: { duration: 0.18, ease: 'easeIn' },
+                    scale: 0.82,
+                    y: 8,
+                    filter: 'brightness(1.5) blur(2px)',
+                    transition: { duration: 0.14, ease: 'easeIn' },
                   }}
                   transition={{
                     type: 'spring',
-                    stiffness: 360,
-                    damping: 25,
-                    mass: 0.72,
+                    stiffness: 430,
+                    damping: 27,
+                    mass: 0.65,
                   }}
                   onClick={(e) => e.stopPropagation()}
                 >
@@ -1048,80 +1137,64 @@ export function DeveloperContactButton({
                   <motion.div
                     className="dev-scifi-scanline"
                     aria-hidden="true"
-                    initial={{ top: '-12%', opacity: 0.95 }}
-                    animate={{ top: '112%', opacity: [0.95, 1, 0.3] }}
-                    transition={{ duration: 1.05, ease: [0.22, 1, 0.36, 1] }}
+                    initial={{ top: '-15%', opacity: 0.9 }}
+                    animate={{ top: '115%', opacity: [0.9, 1, 0.25] }}
+                    transition={{ duration: 0.85, ease: [0.22, 1, 0.36, 1] }}
                   />
                   <span className="dev-scifi-corner is-tl" aria-hidden="true" />
                   <span className="dev-scifi-corner is-tr" aria-hidden="true" />
                   <span className="dev-scifi-corner is-bl" aria-hidden="true" />
                   <span className="dev-scifi-corner is-br" aria-hidden="true" />
 
-                  {/* Top Cyber Telemetry Bar */}
-                  <motion.div
-                    className="dev-scifi-topbar"
-                    initial={{ opacity: 0, y: -6 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: 0.08, duration: 0.22 }}
-                  >
-                    <span className="dev-scifi-status">
-                      <span className="dev-scifi-pulse-dot" aria-hidden="true" />
-                      <span>HOLO-LINK ACTIVE · ID-07</span>
-                    </span>
+                  {/* Ultra-Compact Holographic Identity Bar */}
+                  <div className="dev-scifi-head">
+                    <div className="dev-scifi-head-left">
+                      <div className="dev-scifi-orb" aria-hidden="true">
+                        <span className="dev-scifi-ring is-outer" />
+                        <span className="dev-scifi-ring is-inner" />
+                        <span className="dev-scifi-core">
+                          <Code2 size={13} strokeWidth={2.4} />
+                        </span>
+                      </div>
+                      <div className="dev-scifi-id-block">
+                        <div className="dev-scifi-title-row">
+                          <h3 id="dev-modal-title" className="dev-scifi-name">
+                            xarvind07
+                          </h3>
+                          <span className="dev-scifi-pulse-dot" aria-hidden="true" />
+                        </div>
+                        <span className="dev-scifi-role">DEV // HOLO-ID 07</span>
+                      </div>
+                    </div>
+
                     <button
                       type="button"
                       className="dev-scifi-close"
                       aria-label="Developer info band karo"
                       onClick={closeModal}
                     >
-                      <X size={15} strokeWidth={2.5} aria-hidden="true" />
+                      <X size={13} strokeWidth={2.5} aria-hidden="true" />
                     </button>
-                  </motion.div>
+                  </div>
 
-                  {/* Holographic Core Identity Header */}
-                  <motion.div
-                    className="dev-scifi-hero"
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: 0.12, duration: 0.26 }}
-                  >
-                    <div className="dev-scifi-orb" aria-hidden="true">
-                      <span className="dev-scifi-ring is-outer" />
-                      <span className="dev-scifi-ring is-inner" />
-                      <span className="dev-scifi-core">
-                        <Code2 size={20} strokeWidth={2.3} />
-                      </span>
-                    </div>
-
-                    <div className="dev-scifi-id-block">
-                      <span className="dev-scifi-role">SYSTEM ARCHITECT · DEVELOPER</span>
-                      <h3 id="dev-modal-title" className="dev-scifi-name">
-                        xarvind07
-                      </h3>
-                      <span className="dev-scifi-sub">
-                        Custom Web Apps · Smart Cafe OS · UI Engineering
-                      </span>
-                    </div>
-                  </motion.div>
-
-                  {/* Staggered Cyber Contact Uplink Rows */}
+                  {/* Mini Staggered Cyber Contact Rows */}
                   <div className="dev-scifi-list">
                     {rows.map(({ key, Icon, label, value, copyVal, href, accent }, idx) => (
                       <motion.div
                         key={key}
                         className={`dev-scifi-row ${accent || ''}`}
-                        initial={{ opacity: 0, x: -16 }}
+                        initial={{ opacity: 0, x: -10 }}
                         animate={{ opacity: 1, x: 0 }}
                         transition={{
-                          delay: 0.16 + idx * 0.065,
+                          delay: 0.05 + idx * 0.045,
                           type: 'spring',
-                          stiffness: 380,
-                          damping: 26,
+                          stiffness: 420,
+                          damping: 28,
                         }}
                       >
                         <div className="dev-scifi-row-left">
                           <span className="dev-scifi-icon" aria-hidden="true">
-                            <Icon size={15} strokeWidth={2.2} />
+                            <Icon size={12} strokeWidth={2.3} />
                           </span>
                           <div className="dev-scifi-row-text">
                             <span className="dev-scifi-channel">{label}</span>
@@ -1137,9 +1210,9 @@ export function DeveloperContactButton({
                             onClick={() => handleCopy(copyVal, key, label)}
                           >
                             {copiedKey === key ? (
-                              <Check size={13} strokeWidth={2.6} aria-hidden="true" />
+                              <Check size={11} strokeWidth={2.6} aria-hidden="true" />
                             ) : (
-                              <Copy size={13} strokeWidth={2.2} aria-hidden="true" />
+                              <Copy size={11} strokeWidth={2.2} aria-hidden="true" />
                             )}
                           </button>
                           <a
@@ -1150,30 +1223,14 @@ export function DeveloperContactButton({
                             aria-label={`Open ${label}`}
                           >
                             <span>Open</span>
-                            <ExternalLink size={12} strokeWidth={2.4} aria-hidden="true" />
+                            <ExternalLink size={10} strokeWidth={2.5} aria-hidden="true" />
                           </a>
                         </div>
                       </motion.div>
                     ))}
                   </div>
-
-                  {/* Bottom Telemetry Footer */}
-                  <motion.div
-                    className="dev-scifi-foot"
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    transition={{ delay: 0.34, duration: 0.24 }}
-                  >
-                    <span className="dev-scifi-foot-code">ENCRYPTED UPLINK // READY</span>
-                    <span className="dev-scifi-bars" aria-hidden="true">
-                      <span />
-                      <span />
-                      <span />
-                      <span />
-                    </span>
-                  </motion.div>
                 </motion.div>
-              </motion.div>
+              </div>
             )}
           </AnimatePresence>,
           document.body

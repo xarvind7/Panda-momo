@@ -6,22 +6,26 @@ import {
   Copy,
   Download,
   ExternalLink,
+  Gift,
   Megaphone,
   MessageCircle,
   Phone,
   Plus,
   Receipt,
+  RotateCcw,
   Save,
   Search,
   Send,
   Tag,
   Trash2,
+  Upload,
   UserCheck,
   UserPlus,
   Users,
   X,
 } from 'lucide-react';
 import {
+  BRAND,
   byId,
   fmt,
   orderTotal,
@@ -37,17 +41,21 @@ import {
   customersToCsv,
   filterAndSortCustomers,
   formatRelativeVisit,
+  LOYALTY_REWARDS_CATALOG,
+  parseBulkCustomersInput,
   PRESET_CRM_TAGS,
   renderWhatsAppTemplate,
   type CustomerInsight,
   type CustomerSegmentFilter,
   type CustomerSortKey,
+  type LoyaltyRewardItem,
   type OutreachTemplateKind,
 } from '../crm';
 import {
   addCustomerManual,
   adjustCustomerPoints,
   deleteCustomerRecord,
+  importCustomersBulk,
   recordCustomerVisit,
   updateCustomerProfile,
 } from '../store';
@@ -62,7 +70,7 @@ interface CrmCustomersTabProps {
   onClearInitialSegment?: () => void;
   initialOpenAddModal?: boolean;
   onClearInitialAddModal?: () => void;
-  onQuickOrderForCustomer?: (phone: string) => void;
+  onQuickOrderForCustomer?: (phone: string, initialCart?: Record<string, number>) => void;
   onRequestConfirm: (opts: {
     title: string;
     message: string;
@@ -71,7 +79,7 @@ interface CrmCustomersTabProps {
   }) => void;
 }
 
-type ExtraQuickFilter = 'none' | 'birthdays' | 'high_value' | 'at_risk';
+type ExtraQuickFilter = 'none' | 'birthdays' | 'high_value' | 'at_risk' | 'reward_ready';
 
 export default function CrmCustomersTab({
   state,
@@ -85,12 +93,17 @@ export default function CrmCustomersTab({
   onQuickOrderForCustomer,
   onRequestConfirm,
 }: CrmCustomersTabProps) {
+  const activeBrand = (state.brandName || BRAND).trim() || BRAND;
   const [segment, setSegment] = useState<CustomerSegmentFilter>(initialSegment || 'all');
   const [quickFilter, setQuickFilter] = useState<ExtraQuickFilter>('none');
+  const [selectedTagFilter, setSelectedTagFilter] = useState<string>('ALL');
   const [search, setSearch] = useState('');
   const [sortBy, setSortBy] = useState<CustomerSortKey>('recent');
   const [selectedPhone, setSelectedPhone] = useState<string | null>(initialSelectedPhone || null);
   const [showAddModal, setShowAddModal] = useState<boolean>(Boolean(initialOpenAddModal));
+  const [showImportModal, setShowImportModal] = useState<boolean>(false);
+  const [bulkImportText, setBulkImportText] = useState<string>('');
+  const [bulkImportErr, setBulkImportErr] = useState<string>('');
 
   // Multi-select bulk CRM state
   const [selectedPhones, setSelectedPhones] = useState<Set<string>>(new Set());
@@ -154,19 +167,33 @@ export default function CrmCustomersTab({
   );
 
   const filtered = useMemo(() => {
+    let list = baseFiltered;
+    if (selectedTagFilter !== 'ALL') {
+      list = list.filter((i) =>
+        i.tags.some((t) => t.toLowerCase() === selectedTagFilter.toLowerCase())
+      );
+    }
     if (quickFilter === 'birthdays') {
-      return baseFiltered.filter(
+      return list.filter(
         (i) => i.daysUntilBirthday !== null && i.daysUntilBirthday <= 30
       );
     }
     if (quickFilter === 'high_value') {
-      return baseFiltered.filter((i) => i.totalSpent >= 500);
+      return list.filter((i) => i.totalSpent >= 500);
     }
     if (quickFilter === 'at_risk') {
-      return baseFiltered.filter((i) => i.churnRisk === 'high');
+      return list.filter((i) => i.churnRisk === 'high');
     }
-    return baseFiltered;
-  }, [baseFiltered, quickFilter]);
+    if (quickFilter === 'reward_ready') {
+      return list.filter((i) => i.loyaltyPoints >= 50);
+    }
+    return list;
+  }, [baseFiltered, quickFilter, selectedTagFilter]);
+
+  const parsedBulkPreview = useMemo(
+    () => parseBulkCustomersInput(bulkImportText),
+    [bulkImportText]
+  );
 
   const selectedInsight: CustomerInsight | null = useMemo(
     () => (selectedPhone ? insights.find((i) => i.customer.phone === selectedPhone) || null : null),
@@ -204,17 +231,18 @@ export default function CrmCustomersTab({
   }, [selectedInsight?.customer.phone]);
 
   useEffect(() => {
-    if (!selectedPhone && !showAddModal && !showCampaignModal) return;
+    if (!selectedPhone && !showAddModal && !showCampaignModal && !showImportModal) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         if (showCampaignModal) setShowCampaignModal(false);
+        else if (showImportModal) setShowImportModal(false);
         else if (showAddModal) setShowAddModal(false);
         else if (selectedPhone) setSelectedPhone(null);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [selectedPhone, showAddModal, showCampaignModal]);
+  }, [selectedPhone, showAddModal, showCampaignModal, showImportModal]);
 
   const allVisibleSelected =
     filtered.length > 0 && filtered.every((item) => selectedPhones.has(item.customer.phone));
@@ -388,6 +416,56 @@ export default function CrmCustomersTab({
     setCustomPointsDelta('');
   }
 
+  function handleRedeemReward(reward: LoyaltyRewardItem) {
+    if (!selectedInsight) return;
+    if (selectedInsight.loyaltyPoints < reward.pointsCost) {
+      showSakugaToast(
+        `${reward.title} ke liye ${reward.pointsCost} pts chahiye (abhi ${selectedInsight.loyaltyPoints} pts hain).`,
+        'gold',
+        'LOW PTS'
+      );
+      return;
+    }
+    adjustCustomerPoints(
+      selectedInsight.customer.phone,
+      -reward.pointsCost,
+      selectedInsight.loyaltyPoints
+    );
+    const stamp = new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
+    const noteLine = `[${stamp}: Redeemed ${reward.title} (-${reward.pointsCost} pts)]`;
+    const mergedNotes = selectedInsight.notes
+      ? `${selectedInsight.notes} ${noteLine}`.slice(0, 300)
+      : noteLine;
+    updateCustomerProfile(selectedInsight.customer.phone, { notes: mergedNotes });
+    setEditNotes(mergedNotes);
+    showSakugaToast(
+      `${selectedInsight.customer.name} ke liye "${reward.title}" redeem ho gaya (-${reward.pointsCost} pts)!`,
+      'green',
+      'REWARD!'
+    );
+  }
+
+  function handleBulkImportSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (parsedBulkPreview.validRows.length === 0) {
+      setBulkImportErr('Kam se kam 1 valid customer line daalo (e.g. Rohan Verma, 9876543210, VIP).');
+      return;
+    }
+    const res = importCustomersBulk(parsedBulkPreview.validRows);
+    if (!res.ok) {
+      setBulkImportErr(res.error || 'Import nahi ho paya.');
+      return;
+    }
+    setBulkImportErr('');
+    setBulkImportText('');
+    setShowImportModal(false);
+    showSakugaToast(
+      `${res.added} naye guests add huye aur ${res.updated} existing profiles update huye!`,
+      'green',
+      'IMPORTED!'
+    );
+  }
+
   const segments: Array<{ id: CustomerSegmentFilter; label: string; count: number }> = [
     { id: 'all', label: 'Sab Guests', count: summary.totalCustomers },
     { id: 'vip', label: 'VIP', count: summary.vipCount },
@@ -408,7 +486,7 @@ export default function CrmCustomersTab({
             <span>Customer CRM &amp; Outreach Studio</span>
           </h1>
           <p className="dark-sub">
-            360° guest profiles, VIP progress, bulk tagging, loyalty wallet aur personalized WhatsApp campaigns
+            360° guest profiles, VIP progress, bulk tagging, loyalty reward redemption aur personalized WhatsApp campaigns
           </p>
         </div>
         <div className="crm-quick-actions">
@@ -419,6 +497,18 @@ export default function CrmCustomersTab({
           >
             <Megaphone size={14} strokeWidth={2.2} aria-hidden="true" />
             <span>WhatsApp Campaign</span>
+          </button>
+          <button
+            type="button"
+            className="btn-ghost-dark"
+            data-testid="crm-open-import-btn"
+            onClick={() => {
+              setBulkImportErr('');
+              setShowImportModal(true);
+            }}
+          >
+            <Upload size={14} strokeWidth={2.2} aria-hidden="true" />
+            <span>Import Guests</span>
           </button>
           <button type="button" className="btn-ghost-dark" onClick={() => handleExportCsv()}>
             <Download size={14} strokeWidth={2.2} aria-hidden="true" />
@@ -608,6 +698,7 @@ export default function CrmCustomersTab({
             [
               { id: 'none', label: 'All Matching' },
               { id: 'high_value', label: 'High Spend (₹500+)' },
+              { id: 'reward_ready', label: 'Reward Ready (50+ pts)' },
               { id: 'birthdays', label: `Birthdays (${summary.upcomingBirthdayCount})` },
               { id: 'at_risk', label: `At-Risk (${summary.highRiskCount})` },
             ] as Array<{ id: ExtraQuickFilter; label: string }>
@@ -623,15 +714,37 @@ export default function CrmCustomersTab({
           ))}
         </div>
 
+        {/* 1-Click Tag Filter Row */}
+        <div className="crm-quick-filter-row crm-tag-filter-row" role="group" aria-label="Filter by guest tags">
+          <span className="dark-sub" style={{ fontSize: 12 }}>Tag Filter:</span>
+          <button
+            type="button"
+            className={`crm-lens-btn ${selectedTagFilter === 'ALL' ? 'on' : ''}`}
+            onClick={() => setSelectedTagFilter('ALL')}
+          >
+            All Tags
+          </button>
+          {PRESET_CRM_TAGS.slice(0, 8).map((tag) => (
+            <button
+              key={tag}
+              type="button"
+              className={`crm-lens-btn ${selectedTagFilter === tag ? 'on' : ''}`}
+              onClick={() => setSelectedTagFilter((cur) => (cur === tag ? 'ALL' : tag))}
+            >
+              {tag}
+            </button>
+          ))}
+        </div>
+
         {/* High-Density Data Table */}
         {filtered.length === 0 ? (
           <div className="crm-empty-box">
             <p className="dark-sub">
-              {search || segment !== 'all' || quickFilter !== 'none'
+              {search || segment !== 'all' || quickFilter !== 'none' || selectedTagFilter !== 'ALL'
                 ? 'Is filter ya search mein koi customer nahi mila.'
                 : 'Abhi koi customer record nahi hai. Guest QR scan karega ya aap + Add Customer se add kar sakte ho.'}
             </p>
-            {(search || segment !== 'all' || quickFilter !== 'none') && (
+            {(search || segment !== 'all' || quickFilter !== 'none' || selectedTagFilter !== 'ALL') && (
               <button
                 type="button"
                 className="btn-ghost-dark"
@@ -639,6 +752,7 @@ export default function CrmCustomersTab({
                   setSearch('');
                   setSegment('all');
                   setQuickFilter('none');
+                  setSelectedTagFilter('ALL');
                 }}
               >
                 Filters reset karo
@@ -711,6 +825,9 @@ export default function CrmCustomersTab({
                         <td>
                           <div className="crm-inline-meta" style={{ gap: 6 }}>
                             <span className={`crm-tier-txt tier-${item.tier}`}>{item.tierLabel}</span>
+                            <span className="dark-sub tabular-nums" style={{ fontSize: 11.5 }}>
+                              · Score {item.engagementScore}/100
+                            </span>
                             {item.daysUntilBirthday !== null && item.daysUntilBirthday <= 14 && (
                               <span className="dark-sub tabular-nums" style={{ fontSize: 11.5, color: 'var(--gold)' }}>
                                 · {item.daysUntilBirthday === 0 ? 'Bday Today' : `Bday ${item.daysUntilBirthday}d`}
@@ -718,11 +835,7 @@ export default function CrmCustomersTab({
                             )}
                           </div>
                           <div className="dark-sub" style={{ fontSize: 11.5 }}>
-                            {item.churnRisk === 'high'
-                              ? 'High churn risk'
-                              : item.churnRisk === 'medium'
-                                ? 'Check-in due'
-                                : 'Active'}
+                            {item.nextActionLabel}
                           </div>
                         </td>
                         <td className="tabular-nums">
@@ -761,7 +874,8 @@ export default function CrmCustomersTab({
                                   : item.tier === 'dormant'
                                     ? 'winback'
                                     : 'promo',
-                                activePromo
+                                activePromo,
+                                activeBrand
                               )}
                               target="_blank"
                               rel="noopener noreferrer"
@@ -806,7 +920,7 @@ export default function CrmCustomersTab({
                   </div>
 
                   <div className="crm-mobile-meta tabular-nums">
-                    <span>{item.customer.visits} visits · {formatRelativeVisit(item.customer.lastVisitAt, now)}</span>
+                    <span>{item.customer.visits} visits · Score {item.engagementScore}/100</span>
                     <strong style={{ color: 'var(--gold)' }}>{fmt(item.totalSpent)}</strong>
                     <span>{item.loyaltyPoints} pts</span>
                   </div>
@@ -823,7 +937,8 @@ export default function CrmCustomersTab({
                       href={buildWhatsAppMessageUrl(
                         item.customer,
                         item.tier === 'dormant' ? 'winback' : 'promo',
-                        activePromo
+                        activePromo,
+                        activeBrand
                       )}
                       target="_blank"
                       rel="noopener noreferrer"
@@ -1005,6 +1120,41 @@ export default function CrmCustomersTab({
                   </button>
                 </form>
 
+                {/* 1-Tap Loyalty Reward Redemption Catalog */}
+                <div className="crm-drawer-section" data-testid="crm-loyalty-rewards-catalog">
+                  <div className="crm-inline-between" style={{ marginBottom: 8 }}>
+                    <div className="crm-sub-label" style={{ margin: 0 }}>
+                      <Gift size={13} strokeWidth={2.2} style={{ display: 'inline', marginRight: 5, verticalAlign: '-2px', color: 'var(--gold)' }} aria-hidden="true" />
+                      1-Tap Loyalty Perks Redemption
+                    </div>
+                    <span className="dark-sub tabular-nums" style={{ fontSize: 11.5 }}>
+                      Score: <strong style={{ color: '#FDE68A' }}>{selectedInsight.engagementScore}/100</strong>
+                    </span>
+                  </div>
+                  <div className="crm-reward-grid">
+                    {LOYALTY_REWARDS_CATALOG.map((reward) => {
+                      const canAfford = selectedInsight.loyaltyPoints >= reward.pointsCost;
+                      return (
+                        <button
+                          key={reward.id}
+                          type="button"
+                          data-testid={`crm-redeem-${reward.id}`}
+                          className={`crm-reward-card ${canAfford ? 'unlocked' : 'locked'}`}
+                          onClick={() => handleRedeemReward(reward)}
+                        >
+                          <div className="crm-inline-between">
+                            <strong>{reward.title}</strong>
+                            <span className="crm-reward-cost tabular-nums">-{reward.pointsCost} pts</span>
+                          </div>
+                          <span className="dark-sub" style={{ fontSize: 11.5 }}>
+                            {reward.description} · {canAfford ? 'Tap to Redeem' : `Need ${reward.pointsCost - selectedInsight.loyaltyPoints} more pts`}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
                 {/* Top Dishes Ordered by This Guest */}
                 {selectedInsight.topDishes.length > 0 && (
                   <div className="crm-drawer-section">
@@ -1022,7 +1172,7 @@ export default function CrmCustomersTab({
                   </div>
                 )}
 
-                {/* 1-Tap Personalized WhatsApp, POS Order, Visit Check-in & Call Actions */}
+                {/* 1-Tap Personalized WhatsApp, POS Order, Repeat Order, Visit Check-in & Call Actions */}
                 <div className="crm-drawer-section">
                   <div className="crm-sub-label">Quick Actions &amp; Outreach</div>
                   <div className="crm-outreach-grid">
@@ -1038,6 +1188,26 @@ export default function CrmCustomersTab({
                       >
                         <Receipt size={14} strokeWidth={2.2} aria-hidden="true" />
                         <span>New POS Order</span>
+                      </button>
+                    )}
+                    {onQuickOrderForCustomer && selectedInsight.lastOrderLines.length > 0 && (
+                      <button
+                        type="button"
+                        data-testid="crm-repeat-last-order-btn"
+                        className="btn-ghost-dark"
+                        style={{ borderColor: 'rgba(245, 166, 35, 0.45)', color: '#FDE68A' }}
+                        onClick={() => {
+                          const phone = selectedInsight.customer.phone;
+                          const cartMap: Record<string, number> = {};
+                          for (const l of selectedInsight.lastOrderLines) {
+                            cartMap[l.itemId] = (cartMap[l.itemId] || 0) + l.qty;
+                          }
+                          setSelectedPhone(null);
+                          onQuickOrderForCustomer(phone, cartMap);
+                        }}
+                      >
+                        <RotateCcw size={14} strokeWidth={2.2} aria-hidden="true" />
+                        <span>Repeat Last Order</span>
                       </button>
                     )}
                     <button
@@ -1056,7 +1226,7 @@ export default function CrmCustomersTab({
                       <span>+1 Visit Check-in</span>
                     </button>
                     <a
-                      href={buildWhatsAppMessageUrl(selectedInsight.customer, 'promo', activePromo)}
+                      href={buildWhatsAppMessageUrl(selectedInsight.customer, 'promo', activePromo, activeBrand)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="btn btn-sm btn-green"
@@ -1066,7 +1236,7 @@ export default function CrmCustomersTab({
                       <ExternalLink size={12} strokeWidth={2.2} aria-hidden="true" />
                     </a>
                     <a
-                      href={buildWhatsAppMessageUrl(selectedInsight.customer, 'birthday', activePromo)}
+                      href={buildWhatsAppMessageUrl(selectedInsight.customer, 'birthday', activePromo, activeBrand)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="btn-ghost-dark"
@@ -1075,7 +1245,7 @@ export default function CrmCustomersTab({
                       <span>Birthday Wish</span>
                     </a>
                     <a
-                      href={buildWhatsAppMessageUrl(selectedInsight.customer, 'winback', activePromo)}
+                      href={buildWhatsAppMessageUrl(selectedInsight.customer, 'winback', activePromo, activeBrand)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="btn-ghost-dark"
@@ -1379,7 +1549,7 @@ export default function CrmCustomersTab({
                       Live Preview for {previewTarget.customer.name}
                     </div>
                     <p style={{ margin: 0, fontSize: 13, lineHeight: 1.5, color: '#E2E8F0' }}>
-                      {renderWhatsAppTemplate(campaignMessage, previewTarget, activePromo)}
+                      {renderWhatsAppTemplate(campaignMessage, previewTarget, activePromo, activeBrand)}
                     </p>
                   </div>
                 )}
@@ -1396,7 +1566,7 @@ export default function CrmCustomersTab({
                   ) : (
                     <div className="crm-campaign-queue">
                       {campaignRecipients.map((item) => {
-                        const rendered = renderWhatsAppTemplate(campaignMessage, item, activePromo);
+                        const rendered = renderWhatsAppTemplate(campaignMessage, item, activePromo, activeBrand);
                         const sent = campaignSentPhones.has(item.customer.phone);
                         return (
                           <div key={item.customer.phone} className="crm-order-row">
@@ -1597,6 +1767,140 @@ export default function CrmCustomersTab({
                   <button type="submit" className="btn">
                     <Save size={15} strokeWidth={2.2} aria-hidden="true" />
                     <span>Save Customer</span>
+                  </button>
+                </div>
+              </form>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* ============ BULK IMPORT GUESTS MODAL ============ */}
+      <AnimatePresence>
+        {showImportModal && (
+          <motion.div
+            className="modal-backdrop"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setShowImportModal(false)}
+          >
+            <motion.div
+              role="dialog"
+              aria-modal="true"
+              aria-label="Bulk import guests"
+              className="crm-modal-card"
+              initial={{ scale: 0.94, opacity: 0, y: 12 }}
+              animate={{ scale: 1, opacity: 1, y: 0 }}
+              exit={{ scale: 0.94, opacity: 0, y: 12 }}
+              transition={{ duration: 0.18 }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="crm-inline-between" style={{ marginBottom: 12 }}>
+                <div>
+                  <h2 className="icon-heading" style={{ fontSize: 21 }}>
+                    <Upload size={19} strokeWidth={2.2} style={{ color: 'var(--gold)' }} aria-hidden="true" />
+                    <span>Bulk Import Guests (Paste / CSV)</span>
+                  </h2>
+                  <p className="dark-sub">
+                    Har line mein <code>Name, 10-digit Phone, LoyaltyPts (optional), Tag (optional)</code> daalo
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="btn-ghost-dark"
+                  aria-label="Import modal band karo"
+                  onClick={() => setShowImportModal(false)}
+                >
+                  <X size={16} strokeWidth={2.4} aria-hidden="true" />
+                </button>
+              </div>
+
+              <form onSubmit={handleBulkImportSubmit} className="crm-stack" style={{ gap: 12 }}>
+                <div>
+                  <div className="crm-inline-between" style={{ marginBottom: 6 }}>
+                    <label htmlFor="crm-bulk-import-textarea" className="d-label" style={{ margin: 0 }}>
+                      Guest List (CSV ya WhatsApp Contacts Paste)
+                    </label>
+                    <button
+                      type="button"
+                      className="crm-lens-btn"
+                      onClick={() => {
+                        setBulkImportText(
+                          'Aditi Verma, 9876501234, 60, VIP\nRohan Kapoor, 9812345670, 35, Chai Regular\nSimran Kaur, 9898981234, 80, Momo Lover'
+                        );
+                        setBulkImportErr('');
+                      }}
+                    >
+                      Load Sample Guests
+                    </button>
+                  </div>
+                  <textarea
+                    id="crm-bulk-import-textarea"
+                    data-testid="crm-bulk-import-textarea"
+                    rows={5}
+                    className="d-textarea"
+                    value={bulkImportText}
+                    onChange={(e) => {
+                      setBulkImportText(e.target.value);
+                      setBulkImportErr('');
+                    }}
+                    placeholder={'Aditi Verma, 9876501234, 60, VIP\nRohan Kapoor, 9812345670, 35, Chai Regular'}
+                  />
+                </div>
+
+                {parsedBulkPreview.validRows.length > 0 && (
+                  <div className="crm-preview-bubble">
+                    <div className="crm-sub-label" style={{ marginBottom: 6 }}>
+                      Ready to Import ({parsedBulkPreview.validRows.length} valid guests detected)
+                    </div>
+                    <div className="crm-list-gap" style={{ gap: 4 }}>
+                      {parsedBulkPreview.validRows.slice(0, 5).map((g) => (
+                        <div key={g.phone} className="crm-inline-between" style={{ fontSize: 12.5 }}>
+                          <span>
+                            <strong>{g.name}</strong> · +91 {g.phone}
+                            {g.tags && g.tags.length > 0 ? ` · ${g.tags.join(', ')}` : ''}
+                          </span>
+                          <span className="tabular-nums" style={{ color: '#5BE39A' }}>
+                            +{g.loyaltyPoints ?? 25} pts
+                          </span>
+                        </div>
+                      ))}
+                      {parsedBulkPreview.validRows.length > 5 && (
+                        <span className="dark-sub" style={{ fontSize: 11.5 }}>
+                          +{parsedBulkPreview.validRows.length - 5} more guests…
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {bulkImportErr && (
+                  <div role="alert" className="admin-error">
+                    {bulkImportErr}
+                  </div>
+                )}
+
+                <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
+                  <button
+                    type="button"
+                    className="btn-ghost-dark"
+                    onClick={() => setShowImportModal(false)}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    data-testid="crm-bulk-import-submit"
+                    className="btn"
+                  >
+                    <Upload size={15} strokeWidth={2.2} aria-hidden="true" />
+                    <span>
+                      Import{' '}
+                      {parsedBulkPreview.validRows.length > 0
+                        ? `${parsedBulkPreview.validRows.length} Guests`
+                        : 'Guests'}
+                    </span>
                   </button>
                 </div>
               </form>

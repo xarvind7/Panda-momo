@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { motion } from 'framer-motion';
 import { ArrowLeft, ArrowRight, KeyRound, Lock, ShieldCheck } from 'lucide-react';
 import { BRAND } from '../data';
-import { playChime, useStaffWorkspaceAccess, verifyStaffAccessCode } from '../store';
+import { playChime, useStaffWorkspaceAccess, useStore, verifyStaffAccessCode } from '../store';
 import { showSakugaToast } from '../sakuga';
 import { DeveloperContactButton, Logo } from '../ui';
 
@@ -13,6 +13,8 @@ export default function StaffAccessGate({
   workspaceTitle: string;
   children: ReactNode;
 }) {
+  const state = useStore();
+  const brandName = (state.brandName || BRAND).trim();
   const hasAccess = useStaffWorkspaceAccess();
   const [code, setCode] = useState('');
   const [err, setErr] = useState('');
@@ -45,7 +47,7 @@ export default function StaffAccessGate({
         </span>
         <h1 style={{ fontSize: 26 }}>{workspaceTitle}</h1>
         <p className="dark-sub">
-          {BRAND} ke Floor Map, Kitchen aur Reports sirf Admin ke set kiye gaye Unique Code se
+          {brandName} ke Floor Map, Kitchen aur Reports sirf Admin ke set kiye gaye Unique Code se
           khulte hain.
         </p>
 

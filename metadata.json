@@ -1,6 +1,6 @@
 {
   "name": "Chai Pana",
-  "description": "Chai Pana — Restaurant OS with QR mobile menu, live ChaiGlass order tracker, kitchen display, waiter floor map, owner reports, and admin CRM.",
+  "description": "Order steaming momos, kulhad chai & snacks at Panda Momo (Chaipanda Rajnagar) — Rajnagar Viral Restaurant & Digital Restro by Risabh Chai Panda.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

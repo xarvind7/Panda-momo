@@ -152,7 +152,14 @@ export interface PaymentRequest {
   note?: string;
 }
 
+export interface BrandConfig {
+  brandName: string;
+  brandLogo: string;
+}
+
 export interface State {
+  brandName: string;
+  brandLogo: string;
   menu: MenuItem[];
   orders: Order[];
   calls: Call[];
@@ -613,7 +620,226 @@ export const SEED_MENU: MenuItem[] = [
     available: true,
     pos: 15,
   },
+  {
+    id: 'paneermomo',
+    name: 'Paneer Tandoori Momo (8 pc)',
+    price: 140,
+    cat: 'Momos & Pizza',
+    emoji: '🥟',
+    img: '/src/assets/images/dish_kurkure_momo_1796116597968.jpg',
+    desc: 'Smoky tandoori masala mein tossed paneer momo, mint chutney aur laccha pyaaz',
+    allergens: ['Gluten', 'Dairy'],
+    spice: 2,
+    prep: 9,
+    section: 'Tawa',
+    stock: 'Paneer',
+    use: 0.08,
+    available: true,
+    pos: 16,
+  },
+  {
+    id: 'cheesemomo',
+    name: 'Cheese Corn Steamed Momo (8 pc)',
+    price: 130,
+    cat: 'Momos & Pizza',
+    emoji: '🧀',
+    img: '/src/assets/images/dish_steamed_momo_1796116596401.jpg',
+    desc: 'Sweet corn aur melted mozzarella cheese se bhare soft steamed momo',
+    allergens: ['Gluten', 'Dairy'],
+    spice: 1,
+    prep: 8,
+    section: 'Tawa',
+    stock: '',
+    use: 0,
+    available: true,
+    pos: 17,
+  },
+  {
+    id: 'paneerpizza',
+    name: 'Tandoori Paneer Pizza (7")',
+    price: 190,
+    cat: 'Momos & Pizza',
+    emoji: '🍕',
+    img: '/src/assets/images/dish_cafe_pizza_1796116599497.jpg',
+    desc: 'Spiced paneer tikka cubes, jalapeno, capsicum aur extra mozzarella cheese',
+    allergens: ['Gluten', 'Dairy'],
+    spice: 2,
+    prep: 12,
+    section: 'Tawa',
+    stock: 'Paneer',
+    use: 0.1,
+    available: true,
+    pos: 18,
+  },
+  {
+    id: 'kesarchai',
+    name: 'Kesar Elaichi Kulhad Chai',
+    price: 55,
+    cat: 'Chai',
+    emoji: '🏺',
+    img: '/src/assets/images/dish_kulhad_chai_1795103489812.jpg',
+    desc: 'Zafran aur hari elaichi wali shahi malaidar kulhad chai',
+    allergens: ['Dairy'],
+    spice: 1,
+    prep: 5,
+    section: 'Chai counter',
+    stock: 'Doodh',
+    use: 0.12,
+    available: true,
+    pos: 19,
+  },
+  {
+    id: 'gudchai',
+    name: 'Gud Adrak Chai',
+    price: 40,
+    cat: 'Chai',
+    emoji: '🍵',
+    img: '/src/assets/images/dish_masala_chai_1795103490050.jpg',
+    desc: 'Desi gud aur kooti hui adrak wali sehatmand kadak chai',
+    allergens: ['Dairy'],
+    spice: 1,
+    prep: 4,
+    section: 'Chai counter',
+    stock: 'Doodh',
+    use: 0.1,
+    available: true,
+    pos: 20,
+  },
+  {
+    id: 'chillipotato',
+    name: 'Honey Chilli Potato',
+    price: 120,
+    cat: 'Snacks',
+    emoji: '🍟',
+    img: '/src/assets/images/dish_fried_momo_1796116598659.jpg',
+    desc: 'Crispy fried potato fingers tossed in sesame honey chilli glaze',
+    allergens: ['Gluten'],
+    spice: 2,
+    prep: 8,
+    section: 'Fry',
+    stock: 'Aloo',
+    use: 0.2,
+    available: true,
+    pos: 21,
+  },
+  {
+    id: 'paneerpakoda',
+    name: 'Paneer Pakoda (6 pc)',
+    price: 110,
+    cat: 'Snacks',
+    emoji: '🧀',
+    img: '/src/assets/images/dish_samosa_pakoda_1795103489354.jpg',
+    desc: 'Soft malai paneer ke garma-garam ajwain besan pakode, hari chutney ke saath',
+    allergens: ['Dairy'],
+    spice: 2,
+    prep: 7,
+    section: 'Fry',
+    stock: 'Paneer',
+    use: 0.1,
+    available: true,
+    pos: 22,
+  },
+  {
+    id: 'tandoorimaggi',
+    name: 'Tandoori Tadka Maggi',
+    price: 90,
+    cat: 'Maggi & Rolls',
+    emoji: '🍜',
+    img: '/src/assets/images/dish_maggi_noodles_1795103491472.jpg',
+    desc: 'Smoky tandoori butter masala, sweet corn aur crispy garlic tadka Maggi',
+    allergens: ['Gluten', 'Dairy'],
+    spice: 2,
+    prep: 8,
+    section: 'Tawa',
+    stock: 'Maggi',
+    use: 1,
+    available: true,
+    pos: 23,
+  },
+  {
+    id: 'vegroll',
+    name: 'Crispy Veg Frankie Roll',
+    price: 90,
+    cat: 'Maggi & Rolls',
+    emoji: '🌯',
+    img: '/src/assets/images/dish_paneer_roll_1795103490434.jpg',
+    desc: 'Tawa lachha paratha mein spiced veggie patty, pickled onion aur chipotle mayo',
+    allergens: ['Gluten'],
+    spice: 2,
+    prep: 8,
+    section: 'Tawa',
+    stock: 'Aloo',
+    use: 0.12,
+    available: true,
+    pos: 24,
+  },
+  {
+    id: 'oreoshake',
+    name: 'Belgian Chocolate Oreo Shake',
+    price: 130,
+    cat: 'Cold',
+    emoji: '🥤',
+    img: '/src/assets/images/dish_cold_beverages_1795103491107.jpg',
+    desc: 'Crunchy Oreo crumble, dark chocolate ganache aur whipped cream shake',
+    allergens: ['Dairy', 'Gluten'],
+    spice: 0,
+    prep: 4,
+    section: 'Chai counter',
+    stock: 'Doodh',
+    use: 0.2,
+    available: true,
+    pos: 25,
+  },
+  {
+    id: 'icetea',
+    name: 'Peach Lemon Iced Tea',
+    price: 80,
+    cat: 'Cold',
+    emoji: '🍹',
+    img: '/src/assets/images/dish_cold_beverages_1795103491107.jpg',
+    desc: 'Thandi brewed Darjeeling tea, peach twist aur fresh pudina leaves',
+    allergens: [],
+    spice: 0,
+    prep: 3,
+    section: 'Chai counter',
+    stock: '',
+    use: 0,
+    available: true,
+    pos: 26,
+  },
+  {
+    id: 'rabrijalebi',
+    name: 'Kesar Rabri Jalebi',
+    price: 95,
+    cat: 'Meetha',
+    emoji: '🍯',
+    img: '/src/assets/images/dish_indian_sweets_1795103491377.jpg',
+    desc: 'Kurkuri garma-garam jalebi ke upar thandi malaidar kesar pista rabri',
+    allergens: ['Dairy', 'Gluten'],
+    spice: 0,
+    prep: 4,
+    section: 'Fry',
+    stock: '',
+    use: 0,
+    available: true,
+    pos: 27,
+  },
 ];
+
+const EXPANSION_MENU_IDS = new Set([
+  'paneermomo',
+  'cheesemomo',
+  'paneerpizza',
+  'kesarchai',
+  'gudchai',
+  'chillipotato',
+  'paneerpakoda',
+  'tandoorimaggi',
+  'vegroll',
+  'oreoshake',
+  'icetea',
+  'rabrijalebi',
+]);
 
 export const DEFAULT_MENU_IMAGES: Record<string, string> = Object.fromEntries(
   SEED_MENU.filter((m) => Boolean(m.img)).map((m) => [m.id, m.img as string])
@@ -629,7 +855,23 @@ const DEFAULT_CAT_IMAGES: Record<string, string> = {
 };
 
 export function backfillMenuImages(menu: MenuItem[]): MenuItem[] {
-  return menu.map((item) => {
+  const presentIds = new Set(menu.map((m) => m.id));
+  const shouldUpgradeLegacySeed =
+    menu.length >= 15 &&
+    presentIds.has('momo') &&
+    presentIds.has('masala') &&
+    !Array.from(EXPANSION_MENU_IDS).some((id) => presentIds.has(id));
+
+  const combined = shouldUpgradeLegacySeed
+    ? [
+        ...menu,
+        ...SEED_MENU.filter((m) => EXPANSION_MENU_IDS.has(m.id) && !presentIds.has(m.id)).map(
+          (m) => ({ ...m, allergens: [...m.allergens] })
+        ),
+      ]
+    : menu;
+
+  return combined.map((item) => {
     const existing = typeof item.img === 'string' ? item.img.trim() : '';
     if (existing) return item;
     const fallback =
@@ -740,12 +982,18 @@ export const BESTSELLER_IDS: ReadonlyArray<string> = [
   'kurkuremomo',
   'frymomo',
   'pizza',
+  'paneermomo',
+  'paneerpizza',
   'masala',
+  'kesarchai',
   'samosa',
+  'chillipotato',
   'cheesemaggi',
   'paneerroll',
   'coldcoffee',
+  'oreoshake',
   'jalebi',
+  'rabrijalebi',
 ];
 
 export function isBestsellerDish(item: MenuItem): boolean {
@@ -765,23 +1013,34 @@ export function dishCaloriesEst(item: MenuItem): number {
     kurkuremomo: 390,
     frymomo: 350,
     pizza: 490,
+    paneermomo: 360,
+    cheesemomo: 340,
+    paneerpizza: 540,
     masala: 110,
     kulhad: 125,
     irani: 165,
     tulsi: 95,
+    kesarchai: 145,
+    gudchai: 115,
     samosa: 260,
     pakoda: 290,
     vadapav: 280,
     bun: 210,
     sandwich: 320,
+    chillipotato: 340,
+    paneerpakoda: 330,
     maggi: 310,
     cheesemaggi: 390,
+    tandoorimaggi: 360,
     paneerroll: 420,
     vegroll: 340,
     coldcoffee: 230,
     nimbu: 65,
+    oreoshake: 380,
+    icetea: 110,
     jalebi: 295,
     gulab: 270,
+    rabrijalebi: 385,
   };
   return map[item.id] ?? Math.max(90, Math.round(item.price * 3.8));
 }
@@ -1304,6 +1563,48 @@ export function sanitizeStaffAccessCode(
   return { ok: true, code };
 }
 
+export function isValidBrandLogoSrc(raw: string): boolean {
+  const s = raw.trim();
+  if (!s) return true; // empty string uses default Panda Momo SVG mascot
+  if (s.length > 450_000) return false;
+  return (
+    /^data:image\/(png|jpeg|jpg|webp|svg\+xml|gif);base64,/i.test(s) ||
+    /^https?:\/\/\S+$/i.test(s) ||
+    /^\/[a-zA-Z0-9_\-./]+$/i.test(s)
+  );
+}
+
+export function sanitizeBrandConfig(
+  rawName: string,
+  rawLogo: string
+): { ok: true; branding: BrandConfig } | { ok: false; error: string } {
+  const brandName = rawName.trim().replace(/\s+/g, ' ');
+  const brandLogo = rawLogo.trim();
+
+  if (!brandName) {
+    return { ok: false, error: 'Restaurant ka naam khali nahi ho sakta.' };
+  }
+  if (brandName.length < 2) {
+    return { ok: false, error: 'Restaurant ka naam kam se kam 2 akshar ka hona chahiye.' };
+  }
+  if (brandName.length > 48) {
+    return { ok: false, error: 'Restaurant ka naam 48 akshar se chhota rakho.' };
+  }
+  if (!isValidBrandLogoSrc(brandLogo)) {
+    return {
+      ok: false,
+      error: 'Valid logo image upload karo ya sahi image URL (https://...) daalo.',
+    };
+  }
+  return {
+    ok: true,
+    branding: {
+      brandName,
+      brandLogo,
+    },
+  };
+}
+
 export interface PostBillFarewellInfo {
   displayName: string;
   firstName: string;
@@ -1331,7 +1632,9 @@ export function buildPostBillFarewell(input: {
   visits?: number;
   loyaltyPoints?: number;
   reviewSubmitted?: boolean;
+  brandName?: string;
 }): PostBillFarewellInfo {
+  const activeBrand = (input.brandName || BRAND).trim();
   const rawName = (input.guestName || input.receipt.customerName || '').trim().replace(/\s+/g, ' ');
   const displayName = rawName.length >= 2 ? rawName : 'Pyare Mehmaan';
   const firstName = displayName.split(' ')[0] || displayName;
@@ -1361,12 +1664,13 @@ export function buildPostBillFarewell(input: {
         ? favDishNames[0]
         : 'Garma-Garam Kulhad Chai aur Momos';
 
+  const familyName = activeBrand === BRAND ? 'Panda' : activeBrand;
   const milestoneBadge =
     visitCount >= 5
-      ? '👑 Panda Family VIP'
+      ? `👑 ${familyName} Family VIP`
       : visitCount >= 2
         ? '🌟 Chai & Momo Regular'
-        : '🧡 Panda Family Member';
+        : `🧡 ${familyName} Family Member`;
 
   const headline = input.reviewSubmitted
     ? `Dil Se Shukriya, ${honorificName}!`
@@ -1374,8 +1678,8 @@ export function buildPostBillFarewell(input: {
 
   const subheadline =
     visitCount > 1
-      ? `Aapki ${visitCount}th visit ne Panda Momo Café ki shaam aur bhi khaas bana di!`
-      : `Aapke aane se Panda Momo Café ki ronaq badh gayi — umeed hai aaj ka swaad dil ko chhoo gaya!`;
+      ? `Aapki ${visitCount}th visit ne ${activeBrand} Café ki shaam aur bhi khaas bana di!`
+      : `Aapke aane se ${activeBrand} Café ki ronaq badh gayi — umeed hai aaj ka swaad dil ko chhoo gaya!`;
 
   const comebackTitle = `${firstName} Ji, Agli Baar Phir Zaroor Aana!`;
 
@@ -1383,7 +1687,7 @@ export function buildPostBillFarewell(input: {
 
   const comebackPromise = input.reviewSubmitted
     ? 'Aapka pyara feedback hamari kitchen team tak pahunch gaya hai — agli visit par aur bhi lajawab swaad milega!'
-    : 'Aap jaise mehmaan hi Panda Momo ki asli pehchaan hain — jaldi milte hain ek nayi chai adda mehfil mein!';
+    : `Aap jaise mehmaan hi ${activeBrand} ki asli pehchaan hain — jaldi milte hain ek nayi chai adda mehfil mein!`;
 
   const phoneDigits = normalizePhone(input.guestPhone || input.receipt.customerPhone || '');
   const codeSuffix = phoneDigits.length >= 4 ? phoneDigits.slice(-4) : String(1000 + (input.table % 900));
@@ -1786,6 +2090,8 @@ export function makeSeed(demo: boolean, now = Date.now()): State {
 
   if (!demo) {
     return {
+      brandName: BRAND,
+      brandLogo: '',
       menu,
       orders: [],
       calls: [],
@@ -2068,6 +2374,8 @@ export function makeSeed(demo: boolean, now = Date.now()): State {
   ];
 
   return {
+    brandName: BRAND,
+    brandLogo: '',
     menu,
     orders: [...orders, ...liveOrders],
     calls,
