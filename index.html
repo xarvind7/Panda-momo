@@ -184,6 +184,199 @@
         rel="stylesheet"
       />
     </noscript>
+    <script>
+      (function () {
+        try {
+          var saved = window.localStorage.getItem('panda-momo-theme-mode');
+          var mode = saved === 'dark' ? 'dark' : 'normal';
+          document.documentElement.dataset.theme = mode;
+          document.documentElement.style.colorScheme = mode === 'dark' ? 'dark' : 'light';
+        } catch (e) {}
+      })();
+    </script>
+    <style id="panda-boot-critical-css">
+      html, body { margin: 0; padding: 0; }
+      html[data-theme='dark'], html[data-theme='dark'] body { background: #070B18; color: #F8FAFC; }
+      html:not([data-theme='dark']), html:not([data-theme='dark']) body { background: #FAF8F4; color: #141726; }
+      .panda-boot-loader {
+        position: fixed;
+        inset: 0;
+        z-index: 9999;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        overflow: hidden;
+        font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+        background:
+          radial-gradient(640px circle at 18% 16%, rgba(245, 166, 35, 0.2), transparent 58%),
+          radial-gradient(540px circle at 84% 82%, rgba(232, 82, 26, 0.14), transparent 56%),
+          linear-gradient(160deg, #FFFDF9 0%, #FAF4E8 52%, #F6EDE0 100%);
+      }
+      html[data-theme='dark'] .panda-boot-loader {
+        background:
+          radial-gradient(680px circle at 16% 18%, rgba(245, 166, 35, 0.16), transparent 56%),
+          radial-gradient(580px circle at 84% 78%, rgba(99, 102, 241, 0.22), transparent 58%),
+          radial-gradient(460px circle at 52% 94%, rgba(232, 82, 26, 0.14), transparent 54%),
+          linear-gradient(155deg, #060914 0%, #0B1124 52%, #080C1A 100%);
+      }
+      .pbl-card {
+        position: relative;
+        width: min(370px, 100%);
+        padding: 36px 28px 30px;
+        border-radius: 28px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 20px;
+        text-align: center;
+        background: rgba(255, 255, 255, 0.78);
+        backdrop-filter: blur(26px) saturate(185%);
+        -webkit-backdrop-filter: blur(26px) saturate(185%);
+        border: 1px solid rgba(20, 23, 38, 0.08);
+        box-shadow:
+          0 28px 64px -22px rgba(20, 23, 38, 0.18),
+          0 8px 24px -12px rgba(232, 82, 26, 0.16),
+          inset 0 1px 0 rgba(255, 255, 255, 0.95);
+        animation: pblCardIn 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
+      }
+      html[data-theme='dark'] .pbl-card {
+        background: rgba(16, 23, 44, 0.62);
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        box-shadow:
+          0 32px 72px -18px rgba(0, 0, 0, 0.75),
+          0 0 42px -14px rgba(245, 166, 35, 0.22),
+          inset 0 1px 0 rgba(255, 255, 255, 0.22);
+      }
+      .pbl-stage {
+        position: relative;
+        width: 124px;
+        height: 124px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .pbl-halo {
+        position: absolute;
+        inset: 4px;
+        border-radius: 999px;
+        background: radial-gradient(circle, rgba(245, 166, 35, 0.34) 0%, rgba(232, 82, 26, 0.08) 54%, transparent 74%);
+        animation: pblPulse 2.4s ease-in-out infinite;
+      }
+      .pbl-ring-outer {
+        position: absolute;
+        inset: 0;
+        border-radius: 999px;
+        border: 1.5px solid transparent;
+        border-top-color: #F5A623;
+        border-right-color: rgba(232, 82, 26, 0.55);
+        animation: pblSpin 2.6s cubic-bezier(0.55, 0.18, 0.45, 0.82) infinite;
+      }
+      .pbl-ring-inner {
+        position: absolute;
+        inset: 10px;
+        border-radius: 999px;
+        border: 1.5px dashed rgba(232, 82, 26, 0.32);
+        animation: pblSpinRev 11s linear infinite;
+      }
+      html[data-theme='dark'] .pbl-ring-inner {
+        border-color: rgba(251, 191, 36, 0.38);
+      }
+      .pbl-steam {
+        position: absolute;
+        top: -12px;
+        left: 50%;
+        transform: translateX(-50%);
+        display: flex;
+        gap: 8px;
+        align-items: flex-end;
+        height: 22px;
+        z-index: 3;
+      }
+      .pbl-steam span {
+        width: 3px;
+        height: 14px;
+        border-radius: 999px;
+        background: linear-gradient(to top, rgba(232, 82, 26, 0.78), rgba(245, 166, 35, 0));
+        animation: pblSteam 1.6s ease-in-out infinite;
+      }
+      html[data-theme='dark'] .pbl-steam span {
+        background: linear-gradient(to top, rgba(251, 191, 36, 0.88), rgba(245, 166, 35, 0));
+      }
+      .pbl-steam span:nth-child(2) { height: 19px; animation-delay: 0.25s; }
+      .pbl-steam span:nth-child(3) { height: 13px; animation-delay: 0.5s; }
+      .pbl-emblem {
+        position: relative;
+        z-index: 2;
+        width: 82px;
+        height: 82px;
+        border-radius: 24px;
+        background: linear-gradient(145deg, #1B1A4A 0%, #272566 100%);
+        border: 2px solid rgba(245, 166, 35, 0.85);
+        box-shadow: 0 14px 30px -10px rgba(27, 26, 74, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        overflow: hidden;
+        animation: pblFloat 2.4s ease-in-out infinite;
+      }
+      .pbl-copy { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+      .pbl-kicker {
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: #C2410C;
+      }
+      html[data-theme='dark'] .pbl-kicker { color: #FBBF24; }
+      .pbl-title {
+        margin: 0;
+        font-family: 'Baloo 2', system-ui, -apple-system, sans-serif;
+        font-size: 24px;
+        font-weight: 800;
+        line-height: 1.15;
+        color: #141726;
+        letter-spacing: -0.015em;
+      }
+      html[data-theme='dark'] .pbl-title { color: #F8FAFC; }
+      .pbl-sub {
+        margin: 0;
+        font-size: 13px;
+        font-weight: 500;
+        color: #64748B;
+        line-height: 1.45;
+      }
+      html[data-theme='dark'] .pbl-sub { color: #CBD5E1; }
+      .pbl-bar {
+        width: 100%;
+        height: 6px;
+        border-radius: 999px;
+        background: rgba(20, 23, 38, 0.08);
+        overflow: hidden;
+        position: relative;
+      }
+      html[data-theme='dark'] .pbl-bar { background: rgba(255, 255, 255, 0.11); }
+      .pbl-bar-fill {
+        width: 44%;
+        height: 100%;
+        border-radius: 999px;
+        background: linear-gradient(90deg, #E8521A 0%, #F5A623 55%, #FDE68A 100%);
+        box-shadow: 0 0 14px rgba(245, 166, 35, 0.55);
+        animation: pblBar 1.35s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+      }
+      @keyframes pblCardIn { from { opacity: 0; transform: translateY(10px) scale(0.97); } to { opacity: 1; transform: translateY(0) scale(1); } }
+      @keyframes pblSpin { to { transform: rotate(360deg); } }
+      @keyframes pblSpinRev { to { transform: rotate(-360deg); } }
+      @keyframes pblPulse { 0%, 100% { transform: scale(0.92); opacity: 0.65; } 50% { transform: scale(1.1); opacity: 1; } }
+      @keyframes pblFloat { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+      @keyframes pblSteam { 0% { transform: translateY(4px) scaleY(0.7); opacity: 0; } 45% { transform: translateY(-3px) scaleY(1.08); opacity: 0.9; } 100% { transform: translateY(-10px) scaleY(0.75); opacity: 0; } }
+      @keyframes pblBar { 0% { transform: translateX(-115%); } 100% { transform: translateX(250%); } }
+      @media (prefers-reduced-motion: reduce) {
+        .pbl-card, .pbl-halo, .pbl-ring-outer, .pbl-ring-inner, .pbl-steam span, .pbl-emblem, .pbl-bar-fill {
+          animation: none !important;
+        }
+      }
+    </style>
   </head>
   <body>
     <div id="root">
@@ -193,137 +386,56 @@
         aria-live="polite"
         aria-busy="true"
       >
-        <svg
-          width="240"
-          height="210"
-          viewBox="0 0 240 210"
-          fill="none"
-          xmlns="http://www.w3.org/2000/svg"
-          aria-label="Loading Panda Momo"
-        >
-          <!-- Ambient warm pulse glow -->
-          <circle cx="120" cy="86" r="56" fill="#F5A623" fill-opacity="0.14">
-            <animate attributeName="r" values="48;62;48" dur="2.2s" repeatCount="indefinite" />
-            <animate attributeName="fill-opacity" values="0.10;0.24;0.10" dur="2.2s" repeatCount="indefinite" />
-          </circle>
+        <div class="pbl-card">
+          <div class="pbl-stage">
+            <div class="pbl-halo" aria-hidden="true"></div>
+            <div class="pbl-ring-outer" aria-hidden="true"></div>
+            <div class="pbl-ring-inner" aria-hidden="true"></div>
+            <div class="pbl-steam" aria-hidden="true">
+              <span></span>
+              <span></span>
+              <span></span>
+            </div>
+            <div class="pbl-emblem">
+              <svg
+                id="boot-loader-default-panda"
+                width="62"
+                height="62"
+                viewBox="0 0 72 72"
+                fill="none"
+                xmlns="http://www.w3.org/2000/svg"
+                aria-hidden="true"
+              >
+                <circle cx="17" cy="19" r="8" fill="#F5A623" />
+                <circle cx="55" cy="19" r="8" fill="#F5A623" />
+                <circle cx="36" cy="39" r="22" fill="#FFFDF9" stroke="#F5A623" stroke-width="2.2" />
+                <ellipse cx="27" cy="37" rx="5.5" ry="6.5" transform="rotate(-14 27 37)" fill="#1B1A4A" />
+                <ellipse cx="45" cy="37" rx="5.5" ry="6.5" transform="rotate(14 45 37)" fill="#1B1A4A" />
+                <circle cx="28" cy="35.5" r="1.8" fill="#FFFFFF" />
+                <circle cx="44" cy="35.5" r="1.8" fill="#FFFFFF" />
+                <ellipse cx="36" cy="43" rx="3" ry="2.2" fill="#1B1A4A" />
+                <path d="M31 47 Q36 51 41 47" stroke="#1B1A4A" stroke-width="2" stroke-linecap="round" fill="none" />
+                <circle cx="20" cy="44" r="3" fill="#F97316" fill-opacity="0.55" />
+                <circle cx="52" cy="44" r="3" fill="#F97316" fill-opacity="0.55" />
+              </svg>
+              <img
+                id="boot-loader-custom-logo"
+                alt=""
+                style="display: none; width: 100%; height: 100%; object-fit: cover;"
+              />
+            </div>
+          </div>
 
-          <!-- Rotating dashed golden ring -->
-          <circle
-            cx="120"
-            cy="86"
-            r="48"
-            stroke="#E8521A"
-            stroke-width="2"
-            stroke-dasharray="7 6"
-            stroke-opacity="0.65"
-          >
-            <animateTransform
-              attributeName="transform"
-              type="rotate"
-              from="0 120 86"
-              to="360 120 86"
-              dur="10s"
-              repeatCount="indefinite"
-            />
-          </circle>
+          <div class="pbl-copy">
+            <span class="pbl-kicker">DIGITAL RESTRO · LIVE KITCHEN</span>
+            <h1 id="boot-loader-brand" class="pbl-title">Panda Momo</h1>
+            <p class="pbl-sub">Garma-garam chai aur steaming momos taiyaar ho rahe hain…</p>
+          </div>
 
-          <!-- Rising hot steam wisps -->
-          <g stroke="#E8521A" stroke-width="2.5" stroke-linecap="round">
-            <path d="M104 34 C101 27, 107 22, 104 15">
-              <animate attributeName="opacity" values="0.15;0.9;0.15" dur="1.5s" repeatCount="indefinite" />
-              <animateTransform attributeName="transform" type="translate" values="0 4; 0 -6; 0 4" dur="1.5s" repeatCount="indefinite" />
-            </path>
-            <path d="M120 30 C117 22, 123 17, 120 10">
-              <animate attributeName="opacity" values="0.9;0.2;0.9" dur="1.5s" repeatCount="indefinite" />
-              <animateTransform attributeName="transform" type="translate" values="0 -4; 0 5; 0 -4" dur="1.5s" repeatCount="indefinite" />
-            </path>
-            <path d="M136 34 C133 27, 139 22, 136 15">
-              <animate attributeName="opacity" values="0.25;0.95;0.25" dur="1.7s" repeatCount="indefinite" />
-              <animateTransform attributeName="transform" type="translate" values="0 3; 0 -5; 0 3" dur="1.7s" repeatCount="indefinite" />
-            </path>
-          </g>
-
-          <!-- Bouncing Brand Badge -->
-          <defs>
-            <clipPath id="boot-logo-clip">
-              <rect x="84" y="50" width="72" height="72" rx="22" />
-            </clipPath>
-          </defs>
-          <g>
-            <animateTransform
-              attributeName="transform"
-              type="translate"
-              values="0 0; 0 -6; 0 0"
-              dur="1.4s"
-              repeatCount="indefinite"
-            />
-            <rect x="84" y="50" width="72" height="72" rx="22" fill="#1B1A4A" stroke="#F5A623" stroke-width="2.5" />
-            <g id="boot-loader-default-panda">
-              <!-- Panda Ears -->
-              <circle cx="99" cy="67" r="8" fill="#F5A623" />
-              <circle cx="141" cy="67" r="8" fill="#F5A623" />
-              <!-- Panda Face -->
-              <circle cx="120" cy="88" r="22" fill="#FFFDF9" stroke="#F5A623" stroke-width="2" />
-              <!-- Eye patches -->
-              <ellipse cx="111" cy="86" rx="5.5" ry="6.5" transform="rotate(-14 111 86)" fill="#1B1A4A" />
-              <ellipse cx="129" cy="86" rx="5.5" ry="6.5" transform="rotate(14 129 86)" fill="#1B1A4A" />
-              <circle cx="112" cy="84.5" r="1.8" fill="#FFFFFF" />
-              <circle cx="128" cy="84.5" r="1.8" fill="#FFFFFF" />
-              <!-- Cute nose & smile -->
-              <ellipse cx="120" cy="92" rx="3" ry="2.2" fill="#1B1A4A" />
-              <path d="M115 96 Q120 100 125 96" stroke="#1B1A4A" stroke-width="2" stroke-linecap="round" fill="none" />
-              <!-- Rosy cheeks -->
-              <circle cx="104" cy="93" r="3" fill="#F97316" fill-opacity="0.55" />
-              <circle cx="136" cy="93" r="3" fill="#F97316" fill-opacity="0.55" />
-            </g>
-            <image
-              id="boot-loader-custom-logo"
-              x="84"
-              y="50"
-              width="72"
-              height="72"
-              preserveAspectRatio="xMidYMid slice"
-              clip-path="url(#boot-logo-clip)"
-              style="display: none"
-            />
-          </g>
-
-          <!-- Animated Bouncing Loader Dots -->
-          <circle cx="102" cy="154" r="5" fill="#E8521A">
-            <animate attributeName="cy" values="154;146;154" dur="0.9s" begin="0s" repeatCount="indefinite" />
-          </circle>
-          <circle cx="120" cy="154" r="5" fill="#F5A623">
-            <animate attributeName="cy" values="154;146;154" dur="0.9s" begin="0.18s" repeatCount="indefinite" />
-          </circle>
-          <circle cx="138" cy="154" r="5" fill="#16A34A">
-            <animate attributeName="cy" values="154;146;154" dur="0.9s" begin="0.36s" repeatCount="indefinite" />
-          </circle>
-
-          <!-- Brand Title & Subtitle inside SVG for instant zero-FOUC rendering -->
-          <text
-            id="boot-loader-brand"
-            x="120"
-            y="182"
-            text-anchor="middle"
-            fill="#1B1A4A"
-            font-family="system-ui, -apple-system, sans-serif"
-            font-size="18"
-            font-weight="800"
-          >
-            Panda Momo
-          </text>
-          <text
-            x="120"
-            y="200"
-            text-anchor="middle"
-            fill="#8B5E34"
-            font-family="system-ui, -apple-system, sans-serif"
-            font-size="12"
-            font-weight="700"
-          >
-            Garma-Garam Chai &amp; Momos Taiyaar Ho Rahe Hain…
-          </text>
-        </svg>
+          <div class="pbl-bar" aria-hidden="true">
+            <div class="pbl-bar-fill"></div>
+          </div>
+        </div>
         <script>
           (function () {
             window.__applyBootBrand = function (name, logo) {
@@ -338,7 +450,7 @@
                 var pandaEl = document.getElementById('boot-loader-default-panda');
                 if (imgEl && pandaEl) {
                   if (cleanLogo) {
-                    imgEl.setAttribute('href', cleanLogo);
+                    imgEl.setAttribute('src', cleanLogo);
                     imgEl.style.display = 'block';
                     pandaEl.style.display = 'none';
                   } else {

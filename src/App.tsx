@@ -1,6 +1,16 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import { AnimatePresence, motion, MotionConfig } from 'framer-motion';
-import { ChaiGlass, Logo, OfflineIndicator, SakugaCanvas, SakugaToastHost } from './ui';
+import {
+  Component,
+  lazy,
+  Suspense,
+  useEffect,
+  useRef,
+  useState,
+  type ErrorInfo,
+  type ReactNode,
+} from 'react';
+import { motion, MotionConfig } from 'framer-motion';
+import { AlertTriangle, Home, RefreshCw } from 'lucide-react';
+import { Logo, OfflineIndicator, SakugaCanvas, SakugaToastHost } from './ui';
 import { BRAND } from './data';
 import { inferSfxFromLabel, triggerSakuga } from './sakuga';
 import { classifyAnimeTouchSound, initThemeMode, playAnimeSfx } from './themeAudio';
@@ -15,9 +25,23 @@ const Staff = lazy(() => import('./pages/Staff'));
 const Kitchen = lazy(() => import('./pages/Kitchen'));
 const Owner = lazy(() => import('./pages/Owner'));
 
-function RouteLoadingShell() {
+const LOADER_STATUS_LINES = [
+  'Fresh menu aur live kitchen sync ho raha hai…',
+  'Garma-garam kulhad chai aur momos taiyaar ho rahe hain…',
+  'Aapki table aur live order status load ho raha hai…',
+];
+
+export function RouteLoadingShell({ message }: { message?: string }) {
   const state = useStore();
   const brandName = (state.brandName || BRAND).trim();
+  const [lineIdx, setLineIdx] = useState(0);
+
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      setLineIdx((prev) => (prev + 1) % LOADER_STATUS_LINES.length);
+    }, 1800);
+    return () => window.clearInterval(id);
+  }, []);
 
   return (
     <div
@@ -27,20 +51,21 @@ function RouteLoadingShell() {
       aria-live="polite"
       aria-busy="true"
     >
+      <div className="panda-loader-orb panda-loader-orb-a" aria-hidden="true" />
+      <div className="panda-loader-orb panda-loader-orb-b" aria-hidden="true" />
+
       <div className="panda-loader-card">
         <div className="panda-loader-stage">
-          <div className="panda-loader-orbit" aria-hidden="true" />
           <div className="panda-loader-glow" aria-hidden="true" />
+          <div className="panda-loader-orbit-outer" aria-hidden="true" />
+          <div className="panda-loader-orbit" aria-hidden="true" />
           <div className="panda-loader-steam" aria-hidden="true">
             <span className="steam-wisp wisp-1" />
             <span className="steam-wisp wisp-2" />
             <span className="steam-wisp wisp-3" />
           </div>
           <div className="panda-loader-mascot">
-            <Logo size={64} />
-          </div>
-          <div className="panda-loader-chai" aria-hidden="true">
-            <ChaiGlass fill={90} done />
+            <Logo size={62} />
           </div>
         </div>
 
@@ -48,24 +73,88 @@ function RouteLoadingShell() {
           <span className="panda-loader-kicker" data-testid="route-loader-kicker">
             {brandName.toUpperCase()} CAFÉ
           </span>
-          <h2 className="panda-loader-title">Garma-Garam Taiyaar Ho Raha Hai…</h2>
-          <p className="panda-loader-sub">
-            Kadak Kulhad Chai aur Steaming Momos parose ja rahe hain
-          </p>
+          <h2 className="panda-loader-title">{brandName}</h2>
+          <p className="panda-loader-sub">{message || LOADER_STATUS_LINES[lineIdx]}</p>
         </div>
 
         <div className="panda-loader-bar-track" aria-hidden="true">
           <div className="panda-loader-bar-fill" />
         </div>
 
-        <div className="panda-loader-dots" aria-hidden="true">
-          <span className="panda-dot dot-1">🥟</span>
-          <span className="panda-dot dot-2">☕</span>
-          <span className="panda-dot dot-3">✨</span>
+        <div className="panda-loader-meta" aria-hidden="true">
+          <span>Digital Restro</span>
+          <span>·</span>
+          <span>Live Kitchen Sync</span>
         </div>
       </div>
     </div>
   );
+}
+
+interface ErrorBoundaryState {
+  hasError: boolean;
+  errorMessage: string;
+}
+
+class AppErrorBoundary extends Component<
+  { children: ReactNode; onResetHome: () => void },
+  ErrorBoundaryState
+> {
+  state: ErrorBoundaryState = { hasError: false, errorMessage: '' };
+
+  static getDerivedStateFromError(error: Error): ErrorBoundaryState {
+    return {
+      hasError: true,
+      errorMessage: error?.message || 'Unexpected rendering error occurred.',
+    };
+  }
+
+  componentDidCatch(error: Error, info: ErrorInfo): void {
+    console.error('AppErrorBoundary caught error:', error, info);
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="panda-route-loader" role="alert">
+          <div className="panda-loader-card panda-error-card">
+            <div className="panda-error-icon" aria-hidden="true">
+              <AlertTriangle size={28} strokeWidth={2.2} />
+            </div>
+            <div className="panda-loader-copy">
+              <span className="panda-loader-kicker">RECOVERY MODE</span>
+              <h2 className="panda-loader-title">Kuch technical dikkat aa gayi</h2>
+              <p className="panda-loader-sub">
+                Chinta mat karo — aapka data safe hai. Page reload karo ya Home par wapas jao.
+              </p>
+            </div>
+            <div className="panda-error-actions">
+              <button
+                type="button"
+                className="btn"
+                onClick={() => window.location.reload()}
+              >
+                <RefreshCw size={15} strokeWidth={2.2} aria-hidden="true" />
+                <span>Reload Page</span>
+              </button>
+              <button
+                type="button"
+                className="chip"
+                onClick={() => {
+                  this.setState({ hasError: false, errorMessage: '' });
+                  this.props.onResetHome();
+                }}
+              >
+                <Home size={15} strokeWidth={2.2} aria-hidden="true" />
+                <span>Home Par Jao</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
 }
 
 function readHash(): string {
@@ -252,19 +341,21 @@ export default function App() {
 
   return (
     <MotionConfig reducedMotion="user">
-      <Suspense fallback={<RouteLoadingShell />}>
-        <AnimatePresence mode="wait" initial={false}>
-          <motion.div
-            key={routeGroup}
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -4 }}
-            transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-          >
-            {page}
-          </motion.div>
-        </AnimatePresence>
-      </Suspense>
+      <AppErrorBoundary
+        onResetHome={() => {
+          window.location.hash = '#/';
+          setHash('#/');
+        }}
+      >
+        <motion.div
+          key={routeGroup}
+          initial={{ opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+        >
+          <Suspense fallback={<RouteLoadingShell />}>{page}</Suspense>
+        </motion.div>
+      </AppErrorBoundary>
       <OfflineIndicator />
       <SakugaCanvas />
       <SakugaToastHost />

@@ -124,6 +124,10 @@ import Nav from './Nav';
 import CrmOverviewTab from '../components/CrmOverviewTab';
 import CrmCustomersTab from '../components/CrmCustomersTab';
 import CrmAnalyticsTab from '../components/CrmAnalyticsTab';
+import CrmOrderHistoryTab, {
+  CrmOrderDetailDrawer,
+  CrmSidebarOrderHistory,
+} from '../components/CrmOrderHistory';
 import CrmCommandPalette, { type AdminNavTab } from '../components/CrmCommandPalette';
 import CrmQuickOrderModal from '../components/CrmQuickOrderModal';
 import type { CustomerSegmentFilter } from '../crm';
@@ -483,6 +487,7 @@ function AdminDashboard({ onLogout }: { onLogout: () => void }) {
   const [orderView, setOrderView] = useState<'live' | 'all' | 'history'>('live');
   const [orderStatusFilter, setOrderStatusFilter] = useState<StatusFilter>('all');
   const [orderSearch, setOrderSearch] = useState('');
+  const [selectedOrderId, setSelectedOrderId] = useState<number | null>(null);
   const [pendingCustomerPhone, setPendingCustomerPhone] = useState<string | null>(null);
   const [pendingCustomerSegment, setPendingCustomerSegment] = useState<CustomerSegmentFilter | null>(null);
   const [pendingAddCustomer, setPendingAddCustomer] = useState<boolean>(false);
@@ -491,6 +496,11 @@ function AdminDashboard({ onLogout }: { onLogout: () => void }) {
   const [quickOrderPhone, setQuickOrderPhone] = useState<string | null>(null);
   const [quickOrderTable, setQuickOrderTable] = useState<number | null>(null);
   const [quickOrderInitialCart, setQuickOrderInitialCart] = useState<Record<string, number> | null>(null);
+
+  const selectedOrder = useMemo(
+    () => (selectedOrderId ? state.orders.find((o) => o.id === selectedOrderId) || null : null),
+    [state.orders, selectedOrderId]
+  );
 
   // Global Ctrl+K / Cmd+K Command Palette shortcut
   useEffect(() => {
@@ -1176,6 +1186,14 @@ function AdminDashboard({ onLogout }: { onLogout: () => void }) {
       badgeTone: 'red',
     },
     {
+      id: 'order-history',
+      group: 'Operations',
+      icon: <Clock size={16} strokeWidth={2.2} />,
+      label: 'Order History',
+      badge: state.orders.length,
+      badgeTone: 'neutral',
+    },
+    {
       id: 'tables',
       group: 'Operations',
       icon: <Armchair size={16} strokeWidth={2.2} />,
@@ -1293,6 +1311,15 @@ function AdminDashboard({ onLogout }: { onLogout: () => void }) {
             })}
           </div>
 
+          <CrmSidebarOrderHistory
+            orders={state.orders}
+            menu={state.menu}
+            now={now}
+            selectedOrderId={selectedOrderId}
+            onSelectOrder={(order) => setSelectedOrderId(order.id)}
+            onOpenFullOrderHistory={() => setTab('order-history')}
+          />
+
           <div className="crm-sidebar-foot">
             <button
               type="button"
@@ -1335,8 +1362,8 @@ function AdminDashboard({ onLogout }: { onLogout: () => void }) {
                 title="Staff Unique Code for Floor, Kitchen & Reports — tap to configure"
                 style={{ fontSize: 12.5, padding: '6px 10px' }}
               >
-                <KeyRound size={13} strokeWidth={2.2} style={{ color: '#FDE68A' }} aria-hidden="true" />
-                <span>Staff Code: <strong className="tabular-nums" style={{ color: '#FDE68A' }}>{state.staffAccessCode}</strong></span>
+                <KeyRound size={13} strokeWidth={2.2} className="crm-tone-gold" aria-hidden="true" />
+                <span>Staff Code: <strong className="tabular-nums crm-tone-gold">{state.staffAccessCode}</strong></span>
               </button>
               <button
                 type="button"
@@ -1866,6 +1893,17 @@ function AdminDashboard({ onLogout }: { onLogout: () => void }) {
                 </motion.div>
               )}
             </div>
+          )}
+
+          {/* ============ ORDER HISTORY TAB ============ */}
+          {tab === 'order-history' && (
+            <CrmOrderHistoryTab
+              state={state}
+              now={now}
+              selectedOrderId={selectedOrderId}
+              onSelectOrder={(order) => setSelectedOrderId(order.id)}
+              onExportCsv={handleExportOrdersCsv}
+            />
           )}
 
           {/* ============ CUSTOMERS CRM TAB ============ */}
@@ -3866,6 +3904,27 @@ function AdminDashboard({ onLogout }: { onLogout: () => void }) {
         preselectedPhone={quickOrderPhone}
         preselectedTable={quickOrderTable}
         initialCart={quickOrderInitialCart}
+      />
+
+      <CrmOrderDetailDrawer
+        order={selectedOrder}
+        menu={state.menu}
+        now={now}
+        onClose={() => setSelectedOrderId(null)}
+        onOpenCustomerProfile={(phone) => {
+          setPendingCustomerPhone(phone);
+          setTab('customers');
+        }}
+        onRepeatOrder={(ord) => {
+          const cart: Record<string, number> = {};
+          for (const l of ord.lines) {
+            cart[l.itemId] = (cart[l.itemId] || 0) + l.qty;
+          }
+          setQuickOrderPhone(ord.customerPhone || null);
+          setQuickOrderTable(ord.table);
+          setQuickOrderInitialCart(cart);
+          setQuickOrderOpen(true);
+        }}
       />
 
       <ConfirmDialog

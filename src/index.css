@@ -12158,102 +12158,174 @@ html[data-theme='dark'] .thankyou-review-sent-box h3 {
 }
 
 /* ============================================================================
-   ANIMATED PANDA MOMO & STEAMING CHAI LOADING EXPERIENCE
+   PREMIUM FROSTED-GLASS LOADING EXPERIENCE & RECOVERY CARD
    ============================================================================ */
 
 .panda-boot-loader,
 .panda-route-loader {
+  position: relative;
   min-height: 100vh;
+  width: 100%;
   display: flex;
   align-items: center;
   justify-content: center;
   flex-direction: column;
   padding: 24px;
+  overflow: hidden;
+  background:
+    radial-gradient(640px circle at 18% 16%, rgba(245, 166, 35, 0.2), transparent 58%),
+    radial-gradient(540px circle at 84% 82%, rgba(232, 82, 26, 0.14), transparent 56%),
+    linear-gradient(160deg, #FFFDF9 0%, #FAF4E8 52%, #F6EDE0 100%);
+}
+
+html[data-theme='dark'] .panda-boot-loader,
+html[data-theme='dark'] .panda-route-loader {
+  background:
+    radial-gradient(680px circle at 16% 18%, rgba(245, 166, 35, 0.16), transparent 56%),
+    radial-gradient(580px circle at 84% 78%, rgba(99, 102, 241, 0.22), transparent 58%),
+    radial-gradient(460px circle at 52% 94%, rgba(232, 82, 26, 0.14), transparent 54%),
+    linear-gradient(155deg, #060914 0%, #0B1124 52%, #080C1A 100%);
+}
+
+.panda-loader-orb {
+  position: absolute;
+  border-radius: 999px;
+  pointer-events: none;
+  filter: blur(56px);
+  opacity: 0.55;
+  animation: pandaOrbDrift 8s ease-in-out infinite alternate;
+}
+
+.panda-loader-orb-a {
+  width: 300px;
+  height: 300px;
+  top: 12%;
+  left: 14%;
+  background: radial-gradient(circle, rgba(245, 166, 35, 0.42), transparent 70%);
+}
+
+.panda-loader-orb-b {
+  width: 320px;
+  height: 320px;
+  bottom: 10%;
+  right: 14%;
+  background: radial-gradient(circle, rgba(232, 82, 26, 0.28), transparent 70%);
+  animation-delay: -3.4s;
+}
+
+html[data-theme='dark'] .panda-loader-orb-b {
+  background: radial-gradient(circle, rgba(99, 102, 241, 0.42), transparent 70%);
 }
 
 .panda-loader-card {
   position: relative;
-  width: min(340px, 100%);
-  padding: 26px 22px 22px;
-  border-radius: 24px;
-  background: linear-gradient(145deg, #FFFDF9 0%, #FFF4E0 55%, #FFEAD0 100%);
-  border: 2px solid rgba(232, 82, 26, 0.32);
+  z-index: 2;
+  width: min(370px, 100%);
+  padding: 36px 28px 30px;
+  border-radius: 28px;
+  background: rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(26px) saturate(185%);
+  -webkit-backdrop-filter: blur(26px) saturate(185%);
+  border: 1px solid rgba(20, 23, 38, 0.08);
   box-shadow:
-    0 20px 44px rgba(232, 82, 26, 0.14),
-    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+    0 28px 64px -22px rgba(20, 23, 38, 0.18),
+    0 8px 24px -12px rgba(232, 82, 26, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 14px;
+  gap: 20px;
   text-align: center;
+  animation: pandaCardReveal 0.42s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 html[data-theme='dark'] .panda-loader-card {
-  background: linear-gradient(145deg, #161B33 0%, #211B2D 55%, #291B23 100%);
-  border-color: rgba(245, 166, 35, 0.42);
+  background: rgba(16, 23, 44, 0.62);
+  backdrop-filter: blur(28px) saturate(185%);
+  -webkit-backdrop-filter: blur(28px) saturate(185%);
+  border: 1px solid rgba(255, 255, 255, 0.16);
   box-shadow:
-    0 22px 48px rgba(0, 0, 0, 0.48),
-    inset 0 1px 0 rgba(255, 255, 255, 0.1);
+    0 32px 72px -18px rgba(0, 0, 0, 0.75),
+    0 0 42px -14px rgba(245, 166, 35, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22);
 }
 
 .panda-loader-stage {
   position: relative;
-  width: 108px;
-  height: 108px;
+  width: 124px;
+  height: 124px;
   display: flex;
   align-items: center;
   justify-content: center;
-  margin-top: 6px;
+}
+
+.panda-loader-orbit-outer {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  border: 1.5px solid transparent;
+  border-top-color: #F5A623;
+  border-right-color: rgba(232, 82, 26, 0.55);
+  animation: pandaOrbitSpin 2.6s cubic-bezier(0.55, 0.18, 0.45, 0.82) infinite;
 }
 
 .panda-loader-orbit {
   position: absolute;
-  inset: -4px;
+  inset: 10px;
   border-radius: 999px;
-  border: 2.5px dashed rgba(232, 82, 26, 0.55);
-  animation: pandaOrbitSpin 9s linear infinite;
+  border: 1.5px dashed rgba(232, 82, 26, 0.34);
+  animation: pandaOrbitSpinReverse 11s linear infinite;
 }
 
 html[data-theme='dark'] .panda-loader-orbit {
-  border-color: rgba(245, 166, 35, 0.65);
+  border-color: rgba(251, 191, 36, 0.4);
 }
 
 .panda-loader-glow {
   position: absolute;
   inset: 4px;
   border-radius: 999px;
-  background: radial-gradient(circle, rgba(245, 166, 35, 0.34) 0%, transparent 72%);
-  animation: pandaGlowPulse 2s ease-in-out infinite;
+  background: radial-gradient(
+    circle,
+    rgba(245, 166, 35, 0.34) 0%,
+    rgba(232, 82, 26, 0.08) 54%,
+    transparent 74%
+  );
+  animation: pandaGlowPulse 2.4s ease-in-out infinite;
 }
 
 .panda-loader-steam {
   position: absolute;
-  top: -18px;
+  top: -12px;
   left: 50%;
   transform: translateX(-50%);
   display: flex;
   align-items: flex-end;
-  gap: 9px;
-  height: 24px;
+  gap: 8px;
+  height: 22px;
   z-index: 3;
 }
 
 .steam-wisp {
-  width: 4px;
-  height: 16px;
+  width: 3px;
+  height: 14px;
   border-radius: 999px;
-  background: linear-gradient(to top, rgba(232, 82, 26, 0.8), rgba(245, 166, 35, 0));
-  animation: pandaSteamRise 1.5s ease-in-out infinite;
+  background: linear-gradient(to top, rgba(232, 82, 26, 0.78), rgba(245, 166, 35, 0));
+  animation: pandaSteamRise 1.6s ease-in-out infinite;
+}
+
+html[data-theme='dark'] .steam-wisp {
+  background: linear-gradient(to top, rgba(251, 191, 36, 0.88), rgba(245, 166, 35, 0));
 }
 
 .steam-wisp.wisp-2 {
-  height: 20px;
-  animation-delay: 0.28s;
+  height: 19px;
+  animation-delay: 0.25s;
 }
 
 .steam-wisp.wisp-3 {
-  height: 15px;
-  animation-delay: 0.56s;
+  height: 13px;
+  animation-delay: 0.5s;
 }
 
 .panda-loader-mascot {
@@ -12261,81 +12333,59 @@ html[data-theme='dark'] .panda-loader-orbit {
   z-index: 2;
   width: 82px;
   height: 82px;
-  border-radius: 999px;
-  background: #FFFFFF;
-  border: 2.5px solid #E8521A;
-  box-shadow: 0 12px 26px rgba(232, 82, 26, 0.24);
+  border-radius: 24px;
+  background: linear-gradient(145deg, #1B1A4A 0%, #272566 100%);
+  border: 2px solid rgba(245, 166, 35, 0.85);
+  box-shadow:
+    0 14px 30px -10px rgba(27, 26, 74, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28);
   display: flex;
   align-items: center;
   justify-content: center;
-  animation: pandaMascotBounce 1.4s ease-in-out infinite;
-}
-
-html[data-theme='dark'] .panda-loader-mascot {
-  background: #141726;
-  border-color: #F5A623;
-}
-
-.panda-loader-chai {
-  position: absolute;
-  right: -4px;
-  bottom: -2px;
-  z-index: 4;
-  width: 40px;
-  height: 40px;
-  border-radius: 999px;
-  background: #FFFBEB;
-  border: 2px solid #F59E0B;
-  box-shadow: 0 6px 14px rgba(217, 119, 6, 0.26);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  animation: pandaChaiFloat 1.8s ease-in-out infinite;
-}
-
-html[data-theme='dark'] .panda-loader-chai {
-  background: #1E243B;
-  border-color: #FBBF24;
+  overflow: hidden;
+  animation: pandaMascotBounce 2.4s ease-in-out infinite;
 }
 
 .panda-loader-copy {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
 }
 
 .panda-loader-kicker {
-  font-size: 10.5px;
-  font-weight: 800;
-  letter-spacing: 0.12em;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
   color: #C2410C;
 }
 
 html[data-theme='dark'] .panda-loader-kicker {
-  color: #FDE68A;
+  color: #FBBF24;
 }
 
 .panda-loader-title {
   font-family: var(--f-d);
-  font-size: 20px;
+  font-size: 24px;
   font-weight: 800;
-  color: #1B1A4A;
-  line-height: 1.2;
+  color: #141726;
+  line-height: 1.15;
+  letter-spacing: -0.015em;
   margin: 0;
 }
 
 html[data-theme='dark'] .panda-loader-title {
-  color: #FFFBEB;
+  color: #F8FAFC;
 }
 
 .panda-loader-sub {
-  font-size: 12.5px;
-  font-weight: 600;
-  color: #5C4033;
+  font-size: 13px;
+  font-weight: 500;
+  color: #64748B;
   margin: 0;
-  line-height: 1.4;
+  line-height: 1.45;
+  max-width: 30ch;
 }
 
 html[data-theme='dark'] .panda-loader-sub {
@@ -12344,44 +12394,88 @@ html[data-theme='dark'] .panda-loader-sub {
 
 .panda-loader-bar-track {
   width: 100%;
-  height: 7px;
+  height: 6px;
   border-radius: 999px;
-  background: rgba(232, 82, 26, 0.14);
+  background: rgba(20, 23, 38, 0.08);
   overflow: hidden;
   position: relative;
 }
 
 html[data-theme='dark'] .panda-loader-bar-track {
-  background: rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.11);
 }
 
 .panda-loader-bar-fill {
-  width: 48%;
+  width: 44%;
   height: 100%;
   border-radius: 999px;
-  background: linear-gradient(90deg, #E8521A, #F5A623, #16A34A);
-  animation: pandaBarSlide 1.35s ease-in-out infinite;
+  background: linear-gradient(90deg, #E8521A 0%, #F5A623 55%, #FDE68A 100%);
+  box-shadow: 0 0 14px rgba(245, 166, 35, 0.55);
+  animation: pandaBarSlide 1.35s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
 
-.panda-loader-dots {
+.panda-loader-meta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #64748B;
+}
+
+html[data-theme='dark'] .panda-loader-meta {
+  color: #94A3B8;
+}
+
+.panda-error-card {
+  width: min(420px, 100%);
+}
+
+.panda-error-icon {
+  width: 60px;
+  height: 60px;
+  border-radius: 18px;
+  background: rgba(239, 68, 68, 0.12);
+  border: 1px solid rgba(239, 68, 68, 0.3);
+  color: #DC2626;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 12px;
-  font-size: 17px;
 }
 
-.panda-dot {
-  display: inline-block;
-  animation: pandaDotHop 1.1s ease-in-out infinite;
+html[data-theme='dark'] .panda-error-icon {
+  background: rgba(239, 68, 68, 0.18);
+  color: #FCA5A5;
 }
 
-.panda-dot.dot-2 {
-  animation-delay: 0.18s;
+.panda-error-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
 }
 
-.panda-dot.dot-3 {
-  animation-delay: 0.36s;
+@keyframes pandaCardReveal {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes pandaOrbDrift {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    transform: translate3d(24px, -18px, 0) scale(1.08);
+  }
 }
 
 @keyframes pandaOrbitSpin {
@@ -12393,6 +12487,15 @@ html[data-theme='dark'] .panda-loader-bar-track {
   }
 }
 
+@keyframes pandaOrbitSpinReverse {
+  from {
+    transform: rotate(360deg);
+  }
+  to {
+    transform: rotate(0deg);
+  }
+}
+
 @keyframes pandaGlowPulse {
   0%,
   100% {
@@ -12400,22 +12503,22 @@ html[data-theme='dark'] .panda-loader-bar-track {
     opacity: 0.65;
   }
   50% {
-    transform: scale(1.12);
+    transform: scale(1.1);
     opacity: 1;
   }
 }
 
 @keyframes pandaSteamRise {
   0% {
-    transform: translateY(5px) scaleY(0.7);
-    opacity: 0.15;
+    transform: translateY(4px) scaleY(0.7);
+    opacity: 0;
   }
-  50% {
-    transform: translateY(-4px) scaleY(1.1);
-    opacity: 0.95;
+  45% {
+    transform: translateY(-3px) scaleY(1.08);
+    opacity: 0.9;
   }
   100% {
-    transform: translateY(-11px) scaleY(0.8);
+    transform: translateY(-10px) scaleY(0.75);
     opacity: 0;
   }
 }
@@ -12423,42 +12526,32 @@ html[data-theme='dark'] .panda-loader-bar-track {
 @keyframes pandaMascotBounce {
   0%,
   100% {
-    transform: translateY(0) scale(1);
+    transform: translateY(0);
   }
   50% {
-    transform: translateY(-5px) scale(1.04);
-  }
-}
-
-@keyframes pandaChaiFloat {
-  0%,
-  100% {
-    transform: translateY(0) rotate(-4deg);
-  }
-  50% {
-    transform: translateY(-4px) rotate(5deg);
+    transform: translateY(-4px);
   }
 }
 
 @keyframes pandaBarSlide {
   0% {
-    transform: translateX(-110%);
-  }
-  50% {
-    transform: translateX(60%);
+    transform: translateX(-115%);
   }
   100% {
-    transform: translateX(220%);
+    transform: translateX(250%);
   }
 }
 
-@keyframes pandaDotHop {
-  0%,
-  100% {
-    transform: translateY(0) scale(1);
-  }
-  50% {
-    transform: translateY(-5px) scale(1.18);
+@media (prefers-reduced-motion: reduce) {
+  .panda-loader-card,
+  .panda-loader-orb,
+  .panda-loader-orbit-outer,
+  .panda-loader-orbit,
+  .panda-loader-glow,
+  .steam-wisp,
+  .panda-loader-mascot,
+  .panda-loader-bar-fill {
+    animation: none !important;
   }
 }
 
@@ -16980,3 +17073,1374 @@ html[data-theme='dark'] .landing-footer-nav a:hover {
   padding-top: 6px;
   border-top: 1px dashed rgba(255, 255, 255, 0.07);
 }
+
+/* ==================== CRM SIDEBAR ORDER HISTORY & ORDER HISTORY TAB ==================== */
+.crm-sidebar-history {
+  border-top: 1px solid var(--d-border);
+  padding-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.crm-sidebar-history-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.crm-sidebar-history-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #E2E8F0;
+}
+
+.crm-sidebar-history-expand {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  border: 1px solid rgba(245, 166, 35, 0.3);
+  background: rgba(245, 166, 35, 0.1);
+  color: var(--gold);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+
+.crm-sidebar-history-expand:hover {
+  background: rgba(245, 166, 35, 0.2);
+  border-color: var(--gold);
+}
+
+.crm-sidebar-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(10, 14, 28, 0.55);
+}
+
+.crm-sidebar-history-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11.5px;
+}
+
+.crm-sidebar-history-table th {
+  text-align: left;
+  padding: 6px 6px;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--d-mute);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  white-space: nowrap;
+}
+
+.crm-sidebar-history-table th.num,
+.crm-sidebar-history-table td.num {
+  text-align: right;
+}
+
+.crm-sidebar-history-table td {
+  padding: 6px 6px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.crm-sidebar-history-tr {
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+
+.crm-sidebar-history-tr:hover,
+.crm-sidebar-history-tr:focus-visible {
+  background: rgba(245, 166, 35, 0.11);
+  outline: none;
+}
+
+.crm-sidebar-history-tr.selected {
+  background: rgba(245, 166, 35, 0.18);
+}
+
+.crm-sh-id {
+  font-weight: 800;
+  color: #F8FAFC;
+}
+
+.crm-sh-time {
+  color: var(--d-mute);
+  font-size: 11px;
+}
+
+.crm-sh-total {
+  color: var(--gold);
+  font-weight: 800;
+}
+
+.crm-order-history-tr {
+  cursor: pointer;
+}
+
+.crm-order-history-tr:hover,
+.crm-order-history-tr:focus-visible {
+  background: rgba(245, 166, 35, 0.09);
+  outline: none;
+}
+
+.crm-oh-id-cell,
+.crm-oh-items-cell,
+.crm-oh-time-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.crm-oh-id {
+  font-size: 14px;
+  color: #F8FAFC;
+}
+
+.crm-order-history-tr:hover .crm-oh-id {
+  color: var(--gold);
+}
+
+.crm-oh-items-cell {
+  max-width: 280px;
+}
+
+.crm-oh-items-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+  color: #E2E8F0;
+}
+
+.crm-oh-status-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.crm-sh-order-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.crm-sh-loc {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: var(--d-mute);
+}
+
+.crm-oh-dishes-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.crm-oh-thumb-stack {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.crm-oh-thumb-item {
+  display: inline-flex;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1.5px solid var(--d-card);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+}
+
+.crm-oh-thumb-item + .crm-oh-thumb-item {
+  margin-left: -8px;
+}
+
+.crm-oh-thumb-more {
+  margin-left: -6px;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  background: rgba(245, 166, 35, 0.18);
+  border: 1.5px solid rgba(245, 166, 35, 0.45);
+  color: var(--gold);
+  font-size: 10.5px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.crm-oh-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: currentColor;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.crm-oh-amount {
+  color: var(--gold);
+  font-size: 15.5px;
+  font-weight: 800;
+}
+
+.crm-oh-view-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 3px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--d-mute);
+  transition: color 0.14s ease, transform 0.14s ease;
+}
+
+.crm-order-history-tr:hover .crm-oh-view-link {
+  color: var(--gold);
+  transform: translateX(2px);
+}
+
+.crm-oh-time-main {
+  font-weight: 600;
+  color: #E2E8F0;
+}
+
+/* 4-Stage Visual Order Progress Stepper in Order Details Drawer */
+.crm-order-stepper {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  padding: 12px 10px;
+  border-radius: 14px;
+  background: #0D1120;
+  border: 1px solid var(--d-border);
+}
+
+.crm-order-step {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 5px;
+  opacity: 0.48;
+  transition: opacity 0.15s ease;
+}
+
+.crm-order-step.done {
+  opacity: 1;
+}
+
+.crm-order-step-dot {
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(148, 163, 184, 0.35);
+  background: rgba(255, 255, 255, 0.04);
+  color: #CBD5E1;
+  font-size: 11px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.crm-order-step.done .crm-order-step-dot {
+  border-color: #34D399;
+  background: rgba(52, 211, 153, 0.16);
+  color: #34D399;
+}
+
+.crm-order-step.current .crm-order-step-dot {
+  border-color: var(--gold);
+  background: rgba(245, 166, 35, 0.22);
+  color: var(--gold);
+  box-shadow: 0 0 0 3px rgba(245, 166, 35, 0.16);
+}
+
+.crm-order-step-lbl {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #E2E8F0;
+  line-height: 1.2;
+}
+
+.crm-drawer {
+  color: #F8FAFC;
+}
+
+.crm-drawer h2 {
+  color: #F8FAFC;
+}
+
+.crm-drawer .dark-sub {
+  color: #94A3B8;
+}
+
+/* ==================== FULL LIGHT THEME (html[data-theme='normal']) CRM HARMONY ==================== */
+html[data-theme='normal'] .crm-workspace-topbar {
+  background: #FFFFFF;
+  border-color: rgba(20, 23, 38, 0.12);
+  box-shadow: 0 4px 14px rgba(20, 23, 38, 0.04);
+}
+
+html[data-theme='normal'] .crm-breadcrumb {
+  color: #141726;
+}
+
+html[data-theme='normal'] .crm-cmd-trigger {
+  background: #F8FAFC;
+  border-color: rgba(20, 23, 38, 0.16);
+  color: #475569;
+}
+
+html[data-theme='normal'] .crm-cmd-trigger:hover {
+  background: #F1F5F9;
+  border-color: rgba(245, 166, 35, 0.55);
+  color: #141726;
+}
+
+html[data-theme='normal'] .crm-kbd {
+  background: #E2E8F0;
+  border-color: rgba(20, 23, 38, 0.15);
+  color: #334155;
+}
+
+html[data-theme='normal'] .crm-seg-group {
+  background: #F1F5F9;
+  border-color: rgba(20, 23, 38, 0.1);
+}
+
+html[data-theme='normal'] .crm-seg-btn {
+  background: transparent;
+  color: #475569;
+  border-color: transparent;
+}
+
+html[data-theme='normal'] .crm-seg-btn:hover {
+  color: #141726;
+  background: rgba(20, 23, 38, 0.04);
+}
+
+html[data-theme='normal'] .crm-seg-btn.on {
+  background: var(--gold);
+  color: #141726;
+  box-shadow: 0 2px 6px rgba(245, 166, 35, 0.28);
+}
+
+html[data-theme='normal'] .count-pill-muted {
+  background: rgba(20, 23, 38, 0.08);
+  color: #334155;
+}
+
+html[data-theme='normal'] .crm-nav-btn.on .count-pill-muted {
+  background: #141726;
+  color: #FDE68A;
+}
+
+html[data-theme='normal'] .crm-sidebar-pulse strong {
+  color: #B45309 !important;
+}
+
+html[data-theme='normal'] .d-select {
+  background: #F8FAFC;
+  color: #141726;
+  border-color: rgba(20, 23, 38, 0.16);
+}
+
+html[data-theme='normal'] .crm-guest-name,
+html[data-theme='normal'] .crm-oh-id,
+html[data-theme='normal'] .crm-oh-items-text,
+html[data-theme='normal'] .crm-oh-time-main,
+html[data-theme='normal'] .crm-sidebar-history-title {
+  color: #141726;
+}
+
+html[data-theme='normal'] .crm-oh-amount {
+  color: #B45309;
+}
+
+html[data-theme='normal'] .crm-order-history-tr:hover,
+html[data-theme='normal'] .crm-order-history-tr:focus-visible {
+  background: rgba(245, 166, 35, 0.1);
+}
+
+html[data-theme='normal'] .crm-order-history-tr:hover .crm-oh-id,
+html[data-theme='normal'] .crm-order-history-tr:hover .crm-oh-view-link {
+  color: #B45309;
+}
+
+html[data-theme='normal'] .crm-table th {
+  background: #F8FAFC;
+  color: #475569;
+  border-bottom-color: rgba(20, 23, 38, 0.1);
+}
+
+html[data-theme='normal'] .crm-table td {
+  border-bottom-color: rgba(20, 23, 38, 0.08);
+}
+
+html[data-theme='normal'] .crm-sidebar-table-wrap {
+  background: #F8FAFC;
+  border-color: rgba(20, 23, 38, 0.12);
+}
+
+html[data-theme='normal'] .crm-sidebar-history-table th {
+  border-bottom-color: rgba(20, 23, 38, 0.1);
+  color: #475569;
+}
+
+html[data-theme='normal'] .crm-sidebar-history-table td {
+  border-bottom-color: rgba(20, 23, 38, 0.07);
+}
+
+html[data-theme='normal'] .crm-sh-id {
+  color: #141726;
+}
+
+html[data-theme='normal'] .crm-sh-total,
+html[data-theme='normal'] .crm-sidebar-history-expand {
+  color: #B45309;
+}
+
+html[data-theme='normal'] .crm-drawer .btn-ghost-dark {
+  background: rgba(255, 255, 255, 0.08);
+  color: #F8FAFC;
+  border-color: rgba(255, 255, 255, 0.18);
+}
+
+html[data-theme='normal'] .crm-hero,
+html[data-theme='normal'] .crm-floor-matrix-card {
+  color: #F8FAFC;
+}
+
+html[data-theme='normal'] .crm-hero .dark-sub,
+html[data-theme='normal'] .crm-floor-matrix-card .dark-sub {
+  color: #CBD5E1;
+}
+
+html[data-theme='normal'] .crm-tone-gold {
+  color: #B45309;
+}
+
+html[data-theme='normal'] .crm-tone-green {
+  color: #15803D;
+}
+
+html[data-theme='normal'] .crm-tone-blue {
+  color: #1D4ED8;
+}
+
+/* ==========================================================================
+   MAIN PAGE (Landing.tsx) UI ELEVATION & COHESIVE DARK MODE GLASSMORPHISM
+   ========================================================================== */
+
+/* 1. Main Page Editorial Hero & Section Framing (Light / Normal Mode Base) */
+.landing-page {
+  background:
+    radial-gradient(960px 540px at 88% 4%, rgba(245, 166, 35, 0.14), transparent 62%),
+    radial-gradient(840px 480px at 8% 36%, rgba(232, 82, 26, 0.09), transparent 60%),
+    var(--milk);
+}
+
+.landing-hero-copy {
+  position: relative;
+  padding: 32px !important;
+  border-radius: 26px;
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.94) 0%, rgba(255, 251, 244, 0.88) 100%);
+  border: 1.5px solid rgba(20, 23, 38, 0.09);
+  box-shadow:
+    0 20px 44px -18px rgba(20, 23, 38, 0.09),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  gap: 16px;
+}
+
+.landing-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  align-self: flex-start;
+  padding: 6px 13px;
+  border-radius: 999px;
+  background: rgba(232, 82, 26, 0.1);
+  border: 1px solid rgba(232, 82, 26, 0.25);
+  color: #C2410C;
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.landing-kicker-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #E8521A;
+  box-shadow: 0 0 0 3px rgba(232, 82, 26, 0.22);
+  flex-shrink: 0;
+}
+
+.landing-hero-highlights {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.landing-feature-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #334155;
+  background: rgba(20, 23, 38, 0.04);
+  border: 1px solid rgba(20, 23, 38, 0.09);
+}
+
+.landing-feature-chip svg {
+  color: #D97706;
+  flex-shrink: 0;
+}
+
+.landing-hero-metrics {
+  max-width: 100%;
+  border-top: none;
+  padding-top: 6px;
+  margin-top: 6px;
+  gap: 12px;
+}
+
+.landing-metric {
+  position: relative;
+  padding: 14px 15px !important;
+  border-radius: 16px !important;
+  background: #FFFFFF !important;
+  border: 1.5px solid rgba(20, 23, 38, 0.09) !important;
+  box-shadow: 0 8px 20px -10px rgba(20, 23, 38, 0.08);
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+}
+
+.landing-metric-gold {
+  border-top: 3px solid #F5A623 !important;
+}
+
+.landing-metric-green {
+  border-top: 3px solid #16A34A !important;
+}
+
+.landing-metric-amber {
+  border-top: 3px solid #E8521A !important;
+}
+
+.landing-dish-swiper-section {
+  padding: 26px;
+  border-radius: 26px;
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.92) 0%, rgba(255, 249, 240, 0.86) 100%);
+  border: 1.5px solid rgba(20, 23, 38, 0.09);
+  box-shadow: 0 18px 42px -18px rgba(20, 23, 38, 0.08);
+}
+
+.single-qr-steps {
+  gap: 10px;
+}
+
+.single-qr-step {
+  padding: 13px 16px;
+  border-radius: 14px;
+  background: rgba(250, 248, 244, 0.85);
+  border: 1px solid rgba(20, 23, 38, 0.08);
+  align-items: center;
+  transition: transform 0.16s ease, border-color 0.16s ease;
+}
+
+.single-qr-step:hover {
+  transform: translateX(3px);
+  border-color: rgba(245, 166, 35, 0.5);
+}
+
+.step-num {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(245, 166, 35, 0.16);
+  color: #B45309;
+  font-size: 13px;
+  font-weight: 800;
+  padding-top: 0;
+}
+
+.single-qr-tables-bar {
+  padding: 16px;
+  border-radius: 16px;
+  background: rgba(250, 248, 244, 0.78);
+  border: 1px solid rgba(20, 23, 38, 0.09);
+}
+
+/* ==========================================================================
+   2. DARK MODE GLASSMORPHISM BLUR ENGINE (html[data-theme='dark'])
+   Applies frosted glass blur (backdrop-filter: blur + translucent surfaces +
+   luminous specular borders + ambient gradient mesh) across Main Page,
+   Guest Menu, and Admin CRM whenever Dark Mode is ON.
+   ========================================================================== */
+
+html[data-theme='dark'] {
+  --glass-bg-primary: linear-gradient(
+    145deg,
+    rgba(22, 31, 56, 0.62) 0%,
+    rgba(13, 19, 37, 0.52) 100%
+  );
+  --glass-bg-elevated: linear-gradient(
+    150deg,
+    rgba(30, 41, 74, 0.64) 0%,
+    rgba(17, 24, 46, 0.54) 100%
+  );
+  --glass-bg-sub: rgba(25, 35, 64, 0.46);
+  --glass-bg-nav: rgba(11, 16, 32, 0.68);
+  --glass-border: rgba(255, 255, 255, 0.14);
+  --glass-border-strong: rgba(255, 255, 255, 0.22);
+  --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  --glass-shadow: 0 20px 44px -14px rgba(0, 0, 0, 0.62), var(--glass-highlight);
+  --glass-blur: blur(20px) saturate(175%);
+  --glass-blur-sm: blur(14px) saturate(160%);
+}
+
+/* Rich ambient light mesh behind glass surfaces in Dark Mode */
+html[data-theme='dark'] body,
+html[data-theme='dark'] .landing-page,
+html[data-theme='dark'] .cream-page,
+html[data-theme='dark'] .guest-shell,
+html[data-theme='dark'] .dark-page {
+  background-color: #070B16 !important;
+  background-image:
+    radial-gradient(920px 540px at 86% 6%, rgba(255, 107, 43, 0.2), transparent 64%),
+    radial-gradient(820px 500px at 10% 38%, rgba(245, 166, 35, 0.14), transparent 64%),
+    radial-gradient(960px 560px at 82% 84%, rgba(99, 102, 241, 0.15), transparent 66%),
+    radial-gradient(700px 420px at 18% 92%, rgba(20, 184, 166, 0.1), transparent 64%) !important;
+  background-attachment: fixed !important;
+  color: #F8FAFC !important;
+}
+
+/* Frosted Glass Navigation & Sticky Topbars */
+html[data-theme='dark'] .landing-topbar,
+html[data-theme='dark'] .top-nav,
+html[data-theme='dark'] .guest-header,
+html[data-theme='dark'] .customer-header,
+html[data-theme='dark'] .cat-strip-wrap,
+html[data-theme='dark'] .menu-sticky-bar,
+html[data-theme='dark'] .bottom-nav,
+html[data-theme='dark'] .crm-workspace-topbar,
+html[data-theme='dark'] .crm-sidebar,
+html[data-theme='dark'] .landing-mobile-drawer {
+  background: var(--glass-bg-nav) !important;
+  backdrop-filter: blur(22px) saturate(180%) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(180%) !important;
+  border-color: var(--glass-border) !important;
+  box-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.6), var(--glass-highlight) !important;
+}
+
+/* Frosted Glass Primary Cards across Main Page, Guest Menu & Admin CRM */
+html[data-theme='dark'] .landing-hero-copy,
+html[data-theme='dark'] .landing-dish-swiper-section,
+html[data-theme='dark'] .single-qr-showcase,
+html[data-theme='dark'] .bento-card,
+html[data-theme='dark'] .bento-card:not(.bento-admin),
+html[data-theme='dark'] .bento-admin,
+html[data-theme='dark'] .landing-staff-lock-card,
+html[data-theme='dark'] .seo-about-card,
+html[data-theme='dark'] .seo-faq-item,
+html[data-theme='dark'] .guest-welcome,
+html[data-theme='dark'] .guest-checkin-card,
+html[data-theme='dark'] .checkin-card,
+html[data-theme='dark'] .table-picker-card,
+html[data-theme='dark'] .g-card,
+html[data-theme='dark'] .d-card,
+html[data-theme='dark'] .kpi-card,
+html[data-theme='dark'] .kds-card,
+html[data-theme='dark'] .floor-kpi-card,
+html[data-theme='dark'] .staff-order-card,
+html[data-theme='dark'] .staff-payment-summary-box,
+html[data-theme='dark'] .pay-pending-card,
+html[data-theme='dark'] .sheet-panel,
+html[data-theme='dark'] .modal-sheet,
+html[data-theme='dark'] .modal-card,
+html[data-theme='dark'] .receipt-card,
+html[data-theme='dark'] .order-tracker-card,
+html[data-theme='dark'] .bill-split-card,
+html[data-theme='dark'] .upi-pay-box,
+html[data-theme='dark'] .loyalty-banner,
+html[data-theme='dark'] .guest-wifi-strip,
+html[data-theme='dark'] .crm-drawer,
+html[data-theme='dark'] .confirm-box,
+html[data-theme='dark'] .dev-modal {
+  background: var(--glass-bg-primary) !important;
+  backdrop-filter: var(--glass-blur) !important;
+  -webkit-backdrop-filter: var(--glass-blur) !important;
+  border: 1px solid var(--glass-border) !important;
+  box-shadow: var(--glass-shadow) !important;
+  color: #F8FAFC !important;
+}
+
+/* Give Admin Bento Card a subtle warm gold glass tint so it stands out */
+html[data-theme='dark'] .bento-admin {
+  background: linear-gradient(
+    145deg,
+    rgba(38, 32, 62, 0.66) 0%,
+    rgba(19, 25, 48, 0.56) 100%
+  ) !important;
+  border-color: rgba(245, 166, 35, 0.28) !important;
+}
+
+/* Single QR Standee Left Panel in Dark Mode Glassmorphism */
+html[data-theme='dark'] .single-qr-standee,
+html[data-theme='dark'] .single-qr-standee-food {
+  background: linear-gradient(
+    160deg,
+    rgba(28, 36, 68, 0.68) 0%,
+    rgba(15, 20, 40, 0.58) 100%
+  ) !important;
+  backdrop-filter: var(--glass-blur) !important;
+  -webkit-backdrop-filter: var(--glass-blur) !important;
+  border-right: 1px solid var(--glass-border) !important;
+}
+
+/* Frosted Glass Nested Sub-Cards, Metrics, Steps, Table Strip & Dish Cards */
+html[data-theme='dark'] .landing-metric,
+html[data-theme='dark'] .single-qr-step,
+html[data-theme='dark'] .single-qr-tables-bar,
+html[data-theme='dark'] .table-strip-item,
+html[data-theme='dark'] .dish-card,
+html[data-theme='dark'] .menu-combo-card,
+html[data-theme='dark'] .combo-card,
+html[data-theme='dark'] .coaster-btn,
+html[data-theme='dark'] .table-select-tile,
+html[data-theme='dark'] .crm-sidebar-table-wrap,
+html[data-theme='dark'] .staff-txn-item {
+  background: var(--glass-bg-sub) !important;
+  backdrop-filter: var(--glass-blur-sm) !important;
+  -webkit-backdrop-filter: var(--glass-blur-sm) !important;
+  border: 1px solid rgba(255, 255, 255, 0.13) !important;
+  box-shadow:
+    0 10px 26px -12px rgba(0, 0, 0, 0.5),
+    inset 0 1px 0 rgba(255, 255, 255, 0.13) !important;
+  color: #F8FAFC !important;
+}
+
+html[data-theme='dark'] .landing-metric-gold {
+  border-top: 3px solid #F5A623 !important;
+}
+
+html[data-theme='dark'] .landing-metric-green {
+  border-top: 3px solid #22C55E !important;
+}
+
+html[data-theme='dark'] .landing-metric-amber {
+  border-top: 3px solid #FF6B2B !important;
+}
+
+/* Hover states on glass cards in Dark Mode */
+html[data-theme='dark'] .bento-card:hover,
+html[data-theme='dark'] .landing-metric:hover,
+html[data-theme='dark'] .single-qr-step:hover,
+html[data-theme='dark'] .table-strip-item:hover,
+html[data-theme='dark'] .dish-card:hover {
+  background: var(--glass-bg-elevated) !important;
+  border-color: rgba(245, 166, 35, 0.5) !important;
+  box-shadow:
+    0 22px 48px -14px rgba(0, 0, 0, 0.72),
+    0 0 24px -8px rgba(245, 166, 35, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.24) !important;
+}
+
+/* Frosted Glass Scrim on Hero & Auto-Swipe Dish Cards in Dark Mode */
+html[data-theme='dark'] .landing-hero-dish-scrim {
+  background: linear-gradient(
+    to top,
+    rgba(8, 12, 26, 0.88) 0%,
+    rgba(12, 18, 38, 0.68) 65%,
+    rgba(12, 18, 38, 0) 100%
+  ) !important;
+  backdrop-filter: blur(10px) saturate(150%);
+  -webkit-backdrop-filter: blur(10px) saturate(150%);
+}
+
+html[data-theme='dark'] .landing-dish-slide-card {
+  border: 1.5px solid rgba(255, 255, 255, 0.2) !important;
+  box-shadow:
+    0 18px 38px -14px rgba(0, 0, 0, 0.7),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22) !important;
+}
+
+html[data-theme='dark'] .landing-dish-slide-card.is-spotlight,
+html[data-theme='dark'] .landing-dish-slide-card:hover {
+  border-color: rgba(245, 166, 35, 0.68) !important;
+  box-shadow:
+    0 22px 46px -12px rgba(0, 0, 0, 0.78),
+    0 0 26px -6px rgba(245, 166, 35, 0.28) !important;
+}
+
+/* Frosted Glass Interactive Pills, Chips, Controls & Inputs in Dark Mode */
+html[data-theme='dark'] .chip,
+html[data-theme='dark'] .landing-feature-chip,
+html[data-theme='dark'] .landing-swiper-cat-pill:not(.is-active),
+html[data-theme='dark'] .landing-swiper-arrow,
+html[data-theme='dark'] .cat-tab:not(.active),
+html[data-theme='dark'] .filter-pill:not(.active),
+html[data-theme='dark'] .theme-mode-btn,
+html[data-theme='dark'] .sfx-toggle-btn,
+html[data-theme='dark'] .crm-cmd-trigger,
+html[data-theme='dark'] .crm-seg-group {
+  background: rgba(30, 41, 74, 0.5) !important;
+  backdrop-filter: blur(12px) saturate(155%) !important;
+  -webkit-backdrop-filter: blur(12px) saturate(155%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12) !important;
+  color: #F1F5F9 !important;
+}
+
+html[data-theme='dark'] .input,
+html[data-theme='dark'] .d-input,
+html[data-theme='dark'] .d-select,
+html[data-theme='dark'] .text-input,
+html[data-theme='dark'] .search-input,
+html[data-theme='dark'] .landing-staff-lock-input {
+  background: rgba(15, 22, 42, 0.62) !important;
+  backdrop-filter: blur(12px) !important;
+  -webkit-backdrop-filter: blur(12px) !important;
+  border: 1px solid rgba(255, 255, 255, 0.18) !important;
+  color: #F8FAFC !important;
+}
+
+/* Complete Typography Contrast Harmony on Main Page in Dark Mode */
+html[data-theme='dark'] .landing-brand,
+html[data-theme='dark'] .landing-title,
+html[data-theme='dark'] .landing-metric strong,
+html[data-theme='dark'] .landing-section-head h2,
+html[data-theme='dark'] .single-qr-guide-head h3,
+html[data-theme='dark'] .step-title,
+html[data-theme='dark'] .tables-bar-summary,
+html[data-theme='dark'] .table-strip-num,
+html[data-theme='dark'] .bento-title,
+html[data-theme='dark'] .landing-card-title,
+html[data-theme='dark'] .landing-staff-lock-title,
+html[data-theme='dark'] .landing-footer-brand {
+  color: #F8FAFC !important;
+}
+
+html[data-theme='dark'] .landing-pitch,
+html[data-theme='dark'] .landing-section-sub,
+html[data-theme='dark'] .single-qr-guide-head p,
+html[data-theme='dark'] .step-desc,
+html[data-theme='dark'] .bento-desc,
+html[data-theme='dark'] .landing-card-sub,
+html[data-theme='dark'] .landing-staff-lock-sub,
+html[data-theme='dark'] .landing-footer-left {
+  color: #CBD5E1 !important;
+}
+
+html[data-theme='dark'] .landing-metric > span,
+html[data-theme='dark'] .tables-bar-title,
+html[data-theme='dark'] .bento-meta {
+  color: #94A3B8 !important;
+}
+
+html[data-theme='dark'] .step-num {
+  background: rgba(245, 166, 35, 0.2) !important;
+  border: 1px solid rgba(245, 166, 35, 0.38) !important;
+  color: #FDE68A !important;
+}
+
+html[data-theme='dark'] .landing-card-tag,
+html[data-theme='dark'] .landing-card-arrow,
+html[data-theme='dark'] .landing-swiper-kicker {
+  color: #FBBF24 !important;
+}
+
+html[data-theme='dark'] .table-strip-item.is-free .table-strip-state {
+  color: #4ADE80 !important;
+}
+
+html[data-theme='dark'] .table-strip-item.is-busy .table-strip-state {
+  color: #FBBF24 !important;
+}
+
+html[data-theme='dark'] .landing-footer {
+  background: transparent !important;
+  backdrop-filter: none !important;
+  border-top: 1px solid rgba(255, 255, 255, 0.14) !important;
+  box-shadow: none !important;
+}
+
+@media (max-width: 768px) {
+  .landing-hero-copy {
+    padding: 22px !important;
+  }
+  .landing-dish-swiper-section {
+    padding: 18px;
+  }
+}
+
+/* ==========================================================================
+   3. 10X WEBSITE-WIDE UI ELEVATION — GUEST MENU, CHECK-IN, ORDER TRACKER,
+      BILLING, STAFF FLOOR, KITCHEN KDS, REPORTS & ADMIN CRM
+   ========================================================================== */
+
+/* Global Primary CTA Button Polish & Tactile Elevation */
+.btn,
+.landing-cta-primary,
+.nav-cta-btn {
+  background: linear-gradient(135deg, #FF6B2B 0%, #F5A623 100%) !important;
+  color: #141726 !important;
+  font-weight: 800 !important;
+  border: 1px solid rgba(255, 255, 255, 0.28) !important;
+  box-shadow:
+    0 10px 24px -6px rgba(232, 82, 26, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.45) !important;
+  transition:
+    transform 0.2s cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 0.2s ease,
+    filter 0.2s ease !important;
+}
+
+.btn:hover:not(:disabled),
+.landing-cta-primary:hover,
+.nav-cta-btn:hover {
+  transform: translateY(-2px);
+  filter: brightness(1.05);
+  box-shadow:
+    0 14px 30px -6px rgba(232, 82, 26, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.55) !important;
+}
+
+/* Main Page Bento Cards & Single QR Showcase 10x Polish */
+.single-qr-showcase,
+.bento-card {
+  border-radius: 24px !important;
+  border: 1.5px solid rgba(20, 23, 38, 0.1) !important;
+  box-shadow:
+    0 18px 40px -18px rgba(20, 23, 38, 0.1),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+.bento-guest {
+  background: linear-gradient(145deg, #FFFFFF 0%, #FFF9F0 100%);
+}
+
+.bento-ops {
+  position: relative;
+  overflow: hidden;
+  border-top: 3px solid #F5A623 !important;
+}
+
+/* Guest Shell & Welcome Check-In / Table Picker 10x Polish (Light Base) */
+.guest-shell,
+.guest-welcome {
+  background:
+    radial-gradient(880px 480px at 88% 2%, rgba(245, 166, 35, 0.15), transparent 62%),
+    radial-gradient(760px 440px at 10% 35%, rgba(232, 82, 26, 0.09), transparent 60%),
+    var(--milk);
+}
+
+.guest-header {
+  background: rgba(255, 253, 249, 0.86);
+  backdrop-filter: blur(18px) saturate(170%);
+  -webkit-backdrop-filter: blur(18px) saturate(170%);
+  border-bottom: 1px solid rgba(20, 23, 38, 0.09);
+  box-shadow: 0 8px 26px -12px rgba(20, 23, 38, 0.08);
+}
+
+.guest-checkin-hero,
+.guest-menu-hero {
+  border-radius: 24px !important;
+  overflow: hidden;
+  border: 1.5px solid rgba(255, 255, 255, 0.22);
+  box-shadow: 0 22px 48px -16px rgba(20, 23, 38, 0.25) !important;
+}
+
+.guest-checkin-card,
+.g-card {
+  border-radius: 22px !important;
+  border: 1.5px solid rgba(20, 23, 38, 0.09) !important;
+  background: linear-gradient(160deg, #FFFFFF 0%, #FFFDF9 100%);
+  box-shadow:
+    0 16px 36px -16px rgba(20, 23, 38, 0.09),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+/* Table Coaster Tiles in Guest Table Picker */
+.coaster-btn {
+  border-radius: 18px !important;
+  border: 1.5px solid rgba(20, 23, 38, 0.1) !important;
+  box-shadow: 0 10px 24px -12px rgba(20, 23, 38, 0.1);
+  transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.18s ease, border-color 0.18s ease !important;
+}
+
+.coaster-btn.is-free {
+  border-top: 3px solid #16A34A !important;
+}
+
+.coaster-btn.is-busy {
+  border-top: 3px solid #F59E0B !important;
+}
+
+.coaster-btn:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 16px 32px -12px rgba(232, 82, 26, 0.22);
+}
+
+/* Guest Menu Combo Cards & Search/Filter Toolbar 10x Polish */
+.menu-combos-section {
+  border-radius: 22px !important;
+  padding: 18px !important;
+  background: linear-gradient(145deg, rgba(255, 247, 234, 0.95) 0%, rgba(255, 253, 248, 0.95) 100%);
+  border: 1.5px solid rgba(245, 166, 35, 0.32) !important;
+  box-shadow: 0 14px 34px -16px rgba(232, 82, 26, 0.14);
+}
+
+.menu-combo-card {
+  border-radius: 18px !important;
+  border: 1.5px solid rgba(20, 23, 38, 0.09) !important;
+  background: #FFFFFF;
+  box-shadow: 0 10px 24px -12px rgba(20, 23, 38, 0.09);
+}
+
+.search-wrap {
+  border-radius: 16px !important;
+  box-shadow: 0 8px 22px -12px rgba(20, 23, 38, 0.08);
+}
+
+/* Guest Menu Dish Cards (.menu-card) 10x Polish */
+.menu-card {
+  border-radius: 20px !important;
+  border: 1.5px solid rgba(20, 23, 38, 0.09) !important;
+  background: #FFFFFF;
+  box-shadow:
+    0 12px 28px -14px rgba(20, 23, 38, 0.1),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  transition:
+    transform 0.22s cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 0.22s ease,
+    border-color 0.22s ease !important;
+}
+
+.menu-card:hover {
+  transform: translateY(-4px);
+  border-color: rgba(245, 166, 35, 0.55) !important;
+  box-shadow: 0 20px 38px -14px rgba(20, 23, 38, 0.16);
+}
+
+.menu-card.in-cart {
+  border-color: #F5A623 !important;
+  box-shadow:
+    0 16px 34px -12px rgba(245, 166, 35, 0.28),
+    0 0 0 1.5px rgba(245, 166, 35, 0.45) !important;
+}
+
+.menu-card-media img {
+  transition: transform 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.menu-card:hover .menu-card-media img {
+  transform: scale(1.05);
+}
+
+.add-outline-btn {
+  border-radius: 11px !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.02em;
+  background: linear-gradient(135deg, rgba(255, 107, 43, 0.12) 0%, rgba(245, 166, 35, 0.18) 100%);
+  border: 1.5px solid rgba(232, 82, 26, 0.42) !important;
+  color: #C2410C !important;
+  transition: transform 0.15s ease, background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease !important;
+}
+
+.add-outline-btn:hover {
+  background: linear-gradient(135deg, #FF6B2B 0%, #F5A623 100%) !important;
+  color: #141726 !important;
+  border-color: transparent !important;
+  box-shadow: 0 8px 18px -5px rgba(232, 82, 26, 0.42);
+}
+
+/* Floating Cart Bar & Bottom Pill Dock 10x Polish */
+.cart-bar {
+  border-radius: 18px !important;
+  background: linear-gradient(135deg, #FF6B2B 0%, #F5A623 100%) !important;
+  color: #141726 !important;
+  border: 1px solid rgba(255, 255, 255, 0.35) !important;
+  box-shadow:
+    0 18px 38px -10px rgba(232, 82, 26, 0.52),
+    inset 0 1px 0 rgba(255, 255, 255, 0.48) !important;
+}
+
+.bottom-nav {
+  border-radius: 22px !important;
+  backdrop-filter: blur(20px) saturate(180%) !important;
+  -webkit-backdrop-filter: blur(20px) saturate(180%) !important;
+  box-shadow:
+    0 18px 42px -12px rgba(20, 23, 38, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.65) !important;
+}
+
+/* Operations & Executive Consoles (Staff, Kitchen KDS, Reports, CRM) 10x Polish */
+.kpi-card {
+  position: relative;
+  border-radius: 18px !important;
+  overflow: hidden;
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+}
+
+.kpi-card:hover {
+  transform: translateY(-2px);
+}
+
+.kpi-grid .kpi-card:nth-child(1) {
+  border-top: 3px solid #F5A623 !important;
+}
+.kpi-grid .kpi-card:nth-child(2) {
+  border-top: 3px solid #38BDF8 !important;
+}
+.kpi-grid .kpi-card:nth-child(3) {
+  border-top: 3px solid #22C55E !important;
+}
+.kpi-grid .kpi-card:nth-child(4) {
+  border-top: 3px solid #A855F7 !important;
+}
+.kpi-grid .kpi-card:nth-child(5) {
+  border-top: 3px solid #FF6B2B !important;
+}
+
+.hourly-bar,
+.bar-fill {
+  background: linear-gradient(180deg, #F5A623 0%, #FF6B2B 100%) !important;
+  box-shadow: 0 4px 14px -2px rgba(245, 166, 35, 0.45);
+  border-radius: 6px !important;
+}
+
+.kds-card {
+  border-radius: 20px !important;
+  border-top: 3px solid #F5A623 !important;
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+.kds-card.late {
+  border-top: 3px solid #EF4444 !important;
+}
+
+.kds-card.ready {
+  border-top: 3px solid #22C55E !important;
+}
+
+/* ==========================================================================
+   4. COMPLETE DARK MODE GLASSMORPHISM COVERAGE FOR GUEST MENU, TRACKER,
+      BILLING, TABLE PICKER & ALL CONSOLES (html[data-theme='dark'])
+   ========================================================================== */
+
+html[data-theme='dark'] .menu-card,
+html[data-theme='dark'] .menu-combos-section,
+html[data-theme='dark'] .menu-combo-card,
+html[data-theme='dark'] .tracker-card,
+html[data-theme='dark'] .pending-cart-card,
+html[data-theme='dark'] .past-order-item,
+html[data-theme='dark'] .wifi-card,
+html[data-theme='dark'] .bill-promo-box,
+html[data-theme='dark'] .bill-promo-item,
+html[data-theme='dark'] .smart-pairing-box,
+html[data-theme='dark'] .quick-help-card,
+html[data-theme='dark'] .floor-zone-box,
+html[data-theme='dark'] .crm-order-history-card {
+  background: var(--glass-bg-primary) !important;
+  backdrop-filter: var(--glass-blur) !important;
+  -webkit-backdrop-filter: var(--glass-blur) !important;
+  border: 1px solid var(--glass-border) !important;
+  box-shadow: var(--glass-shadow) !important;
+  color: #F8FAFC !important;
+}
+
+html[data-theme='dark'] .menu-card:hover,
+html[data-theme='dark'] .menu-combo-card:hover,
+html[data-theme='dark'] .quick-help-card:hover {
+  background: var(--glass-bg-elevated) !important;
+  border-color: rgba(245, 166, 35, 0.55) !important;
+  box-shadow:
+    0 22px 46px -14px rgba(0, 0, 0, 0.72),
+    0 0 24px -8px rgba(245, 166, 35, 0.25),
+    inset 0 1px 0 rgba(255, 255, 255, 0.24) !important;
+}
+
+html[data-theme='dark'] .menu-card.in-cart {
+  border-color: #F5A623 !important;
+  box-shadow:
+    0 18px 40px -12px rgba(245, 166, 35, 0.32),
+    0 0 0 1.5px rgba(245, 166, 35, 0.55) !important;
+}
+
+html[data-theme='dark'] .order-eta-box,
+html[data-theme='dark'] .order-info-cell,
+html[data-theme='dark'] .order-line-row,
+html[data-theme='dark'] .cart-line,
+html[data-theme='dark'] .pay-pending-summary,
+html[data-theme='dark'] .guest-mode-strip,
+html[data-theme='dark'] .table-avail-bar {
+  background: var(--glass-bg-sub) !important;
+  backdrop-filter: var(--glass-blur-sm) !important;
+  -webkit-backdrop-filter: var(--glass-blur-sm) !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  color: #F8FAFC !important;
+}
+
+html[data-theme='dark'] .cat-pill:not(.active),
+html[data-theme='dark'] .taste-chip:not(.on),
+html[data-theme='dark'] .menu-sort-chip:not(.on),
+html[data-theme='dark'] .menu-view-toggle,
+html[data-theme='dark'] .table-filter-btn:not(.on),
+html[data-theme='dark'] .guest-table-chip,
+html[data-theme='dark'] .guest-nav-icon-btn,
+html[data-theme='dark'] .guest-profile-pill,
+html[data-theme='dark'] .coaster-qr-btn {
+  background: rgba(28, 39, 70, 0.52) !important;
+  backdrop-filter: blur(12px) saturate(155%) !important;
+  -webkit-backdrop-filter: blur(12px) saturate(155%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.15) !important;
+  color: #F1F5F9 !important;
+}
+
+html[data-theme='dark'] .add-outline-btn {
+  background: linear-gradient(135deg, rgba(255, 107, 43, 0.22) 0%, rgba(245, 166, 35, 0.26) 100%) !important;
+  border: 1.5px solid rgba(245, 166, 35, 0.55) !important;
+  color: #FDE68A !important;
+}
+
+html[data-theme='dark'] .add-outline-btn:hover {
+  background: linear-gradient(135deg, #FF6B2B 0%, #F5A623 100%) !important;
+  color: #141726 !important;
+  border-color: transparent !important;
+}
+
+/* Guest Menu & Order Tracker Typography Contrast in Dark Mode */
+html[data-theme='dark'] .guest-brand,
+html[data-theme='dark'] .menu-name,
+html[data-theme='dark'] .menu-price,
+html[data-theme='dark'] .menu-combo-name,
+html[data-theme='dark'] .menu-combo-price strong,
+html[data-theme='dark'] .tracker-headline,
+html[data-theme='dark'] .tracker-countdown,
+html[data-theme='dark'] .order-info-v,
+html[data-theme='dark'] .order-tl-label,
+html[data-theme='dark'] .cart-line-name,
+html[data-theme='dark'] .bill-row strong,
+html[data-theme='dark'] .bill-promo-title,
+html[data-theme='dark'] .wifi-creds {
+  color: #F8FAFC !important;
+}
+
+html[data-theme='dark'] .menu-desc,
+html[data-theme='dark'] .menu-meta-unboxed,
+html[data-theme='dark'] .menu-combo-desc,
+html[data-theme='dark'] .tracker-countdown-label,
+html[data-theme='dark'] .order-info-k,
+html[data-theme='dark'] .order-tl-sub,
+html[data-theme='dark'] .cart-line-sub,
+html[data-theme='dark'] .bill-row span,
+html[data-theme='dark'] .bill-promo-desc,
+html[data-theme='dark'] .guest-service-meta {
+  color: #CBD5E1 !important;
+}
+
+html[data-theme='dark'] .menu-customize-link {
+  color: #FBBF24 !important;
+}
+
+/* Active Category, Taste Filter & Sort Pills in Dark Mode */
+html[data-theme='dark'] .cat-pill.active,
+html[data-theme='dark'] .cat-pill.active .cat-pill-bg,
+html[data-theme='dark'] .taste-chip.on,
+html[data-theme='dark'] .menu-sort-chip.on,
+html[data-theme='dark'] .table-filter-btn.on {
+  background: linear-gradient(135deg, #FF6B2B 0%, #F5A623 100%) !important;
+  color: #141726 !important;
+  border-color: transparent !important;
+  box-shadow: 0 8px 20px -6px rgba(245, 166, 35, 0.48) !important;
+}
+
+html[data-theme='dark'] .cat-pill.active .cat-pill-label,
+html[data-theme='dark'] .cat-pill.active .cat-pill-label span,
+html[data-theme='dark'] .taste-chip.on span,
+html[data-theme='dark'] .taste-chip.on svg {
+  color: #141726 !important;
+}
+
+html[data-theme='dark'] .cat-pill.active .cat-pill-count {
+  background: rgba(20, 23, 38, 0.16) !important;
+  color: #141726 !important;
+}
+
+/* Guest Bottom Dock Clearance & Dark Glass Login / Check-In Polish */
+.guest-content {
+  padding-bottom: 118px !important;
+}
+
+html[data-theme='dark'] .admin-login-screen {
+  background:
+    radial-gradient(660px circle at 18% 16%, rgba(245, 166, 35, 0.14), transparent 56%),
+    radial-gradient(600px circle at 84% 82%, rgba(99, 102, 241, 0.2), transparent 58%),
+    linear-gradient(155deg, #060914 0%, #0B1124 55%, #080C1A 100%) !important;
+  color: #F8FAFC !important;
+}
+
+html[data-theme='dark'] .admin-login-card,
+html[data-theme='dark'] .crm-login-card,
+html[data-theme='dark'] .guest-checkin-card {
+  background: var(--glass-bg-primary) !important;
+  backdrop-filter: var(--glass-blur) !important;
+  -webkit-backdrop-filter: var(--glass-blur) !important;
+  border: 1px solid var(--glass-border) !important;
+  box-shadow: var(--glass-shadow) !important;
+  color: #F8FAFC !important;
+}
+
+html[data-theme='dark'] .admin-login-card h1,
+html[data-theme='dark'] .crm-login-card h1,
+html[data-theme='dark'] .guest-checkin-intro h2,
+html[data-theme='dark'] .guest-checkin-card label,
+html[data-theme='dark'] .admin-login-card .d-label {
+  color: #F8FAFC !important;
+}
+
+html[data-theme='dark'] .admin-login-card .dark-sub,
+html[data-theme='dark'] .guest-checkin-intro p,
+html[data-theme='dark'] .guest-checkin-table-meta {
+  color: #CBD5E1 !important;
+}
+
+html[data-theme='dark'] .admin-login-card .crm-eyebrow {
+  color: #FBBF24 !important;
+}
+
+html[data-theme='dark'] .admin-error {
+  background: rgba(239, 68, 68, 0.16) !important;
+  border-color: rgba(248, 113, 113, 0.42) !important;
+  color: #FECACA !important;
+}
+

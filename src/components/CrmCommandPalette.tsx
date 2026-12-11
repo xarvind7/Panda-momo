@@ -4,6 +4,7 @@ import {
   Armchair,
   ArrowRight,
   BarChart3,
+  Clock,
   Gift,
   Home,
   Package,
@@ -23,6 +24,7 @@ import { buildCustomerInsights } from '../crm';
 export type AdminNavTab =
   | 'overview'
   | 'orders'
+  | 'order-history'
   | 'customers'
   | 'analytics'
   | 'promos'
@@ -153,6 +155,17 @@ export default function CrmCommandPalette({
         icon: Receipt,
         onSelect: () => {
           onNavigateTab('orders');
+          onClose();
+        },
+      },
+      {
+        id: 'nav-order-history',
+        group: 'Quick Actions',
+        title: 'Go to Order History',
+        subtitle: 'Past orders table with total amount, timestamp, status & clickable details',
+        icon: Clock,
+        onSelect: () => {
+          onNavigateTab('order-history');
           onClose();
         },
       },

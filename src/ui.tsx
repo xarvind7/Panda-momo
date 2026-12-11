@@ -891,8 +891,6 @@ export function ThemeAndSoundControls({
 
   return (
     <div className={`mode-controls ${compact ? 'is-compact' : ''} ${className}`.trim()}>
-      <PWAInstallButton compact={compact} />
-
       <button
         type="button"
         className={`theme-mode-btn ${isDark ? 'is-dark' : 'is-normal'}`}

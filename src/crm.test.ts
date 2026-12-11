@@ -2,10 +2,14 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildCustomerInsights,
+  buildOrderHistoryRows,
   buildWhatsAppMessageUrl,
   computeEngagementScore,
+  computeOrderHistorySummary,
   computePromoAndRetentionRoi,
   computeWaiterPerformance,
+  filterAndSortOrderHistory,
+  orderHistoryRowsToCsv,
   parseBulkCustomersInput,
   recommendNextAction,
   renderWhatsAppTemplate,
@@ -95,5 +99,33 @@ describe('CRM Pure Logic & Intelligence', () => {
     assert.ok(g1);
     assert.equal(g1.name, 'Test Bulk Guest 1');
     assert.equal(g1.loyaltyPoints, 55);
+  });
+
+  it('buildOrderHistoryRows, filterAndSortOrderHistory, computeOrderHistorySummary, and orderHistoryRowsToCsv process past orders accurately', () => {
+    const state = makeSeed(true);
+    const rows = buildOrderHistoryRows(state.orders, state.menu, Date.now());
+    assert.equal(rows.length, state.orders.length);
+    assert.ok(rows[0].totalAmount > 0);
+    assert.ok(rows[0].formattedTime.length > 0);
+    assert.ok(rows[0].statusLabel.length > 0);
+
+    const paidOnly = filterAndSortOrderHistory(rows, { statusFilter: 'paid' });
+    assert.ok(paidOnly.every((r) => r.order.paid));
+
+    const sortedDesc = filterAndSortOrderHistory(rows, { sortBy: 'amount_desc' });
+    for (let i = 1; i < sortedDesc.length; i++) {
+      assert.ok(sortedDesc[i - 1].totalAmount >= sortedDesc[i].totalAmount);
+    }
+
+    const summary = computeOrderHistorySummary(rows);
+    assert.equal(summary.totalOrders, rows.length);
+    assert.equal(summary.paidOrdersCount, paidOnly.length);
+    assert.ok(summary.totalRevenue > 0);
+
+    const csv = orderHistoryRowsToCsv(paidOnly);
+    const csvLines = csv.split('\n');
+    assert.equal(csvLines.length, paidOnly.length + 1);
+    assert.ok(csvLines[0].includes('Order ID,Timestamp'));
+    assert.ok(csvLines[0].includes('Total Amount (INR)'));
   });
 });

@@ -41,7 +41,6 @@ import {
   CountUp,
   DeveloperContactButton,
   Logo,
-  PWAInstallButton,
   SPRING,
   ThemeAndSoundControls,
 } from '../ui';
@@ -486,7 +485,8 @@ export default function Landing() {
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.24, ease: EASE_OUT }}
             >
-              Chaipanda Rajnagar · {brandName} · Digital Restro
+              <span className="landing-kicker-dot" aria-hidden="true" />
+              <span>Chaipanda Rajnagar · {brandName} · Digital Restro</span>
             </motion.span>
             <motion.h1
               className="landing-title"
@@ -506,6 +506,27 @@ export default function Landing() {
               Risabh Chai Panda. Universal QR scan karo, khaali table chuno aur live kitchen
               countdown ke saath garma-garam momos aur kulhad chai order karo.
             </motion.p>
+
+            <motion.div
+              className="landing-hero-highlights"
+              aria-label="Key restaurant features"
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.26, delay: 0.1, ease: EASE_OUT }}
+            >
+              <span className="landing-feature-chip">
+                <QrCode size={13} strokeWidth={2.3} aria-hidden="true" />
+                <span>1-Tap QR Table Check-In</span>
+              </span>
+              <span className="landing-feature-chip">
+                <Flame size={13} strokeWidth={2.3} aria-hidden="true" />
+                <span>Steaming Fresh Momos &amp; Chai</span>
+              </span>
+              <span className="landing-feature-chip">
+                <Clock size={13} strokeWidth={2.3} aria-hidden="true" />
+                <span>Live Kitchen Countdown</span>
+              </span>
+            </motion.div>
 
             <motion.div
               className="landing-hero-actions"
@@ -534,7 +555,6 @@ export default function Landing() {
                 <ShieldCheck size={15} strokeWidth={2.2} aria-hidden="true" />
                 <span>Admin CRM</span>
               </motion.a>
-              <PWAInstallButton variant="hero" label="Download / Install APK" />
             </motion.div>
 
             <motion.div
@@ -544,19 +564,19 @@ export default function Landing() {
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.28, delay: 0.16, ease: EASE_OUT }}
             >
-              <div className="landing-metric">
+              <div className="landing-metric landing-metric-gold">
                 <strong className="tabular-nums">
                   <CountUp value={summary.availableDishes} />
                 </strong>
                 <span>Fresh Dishes</span>
               </div>
-              <div className="landing-metric">
+              <div className="landing-metric landing-metric-green">
                 <strong className="tabular-nums">
                   <CountUp value={summary.freeTables} />/{summary.totalTables}
                 </strong>
                 <span>Free Tables Now</span>
               </div>
-              <div className="landing-metric">
+              <div className="landing-metric landing-metric-amber">
                 <strong className="tabular-nums">
                   <CountUp value={summary.liveEtaMin} prefix="~" suffix=" min" />
                 </strong>

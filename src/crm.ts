@@ -5,6 +5,7 @@ import {
   linePrice,
   orderEst,
   orderTotal,
+  shortId,
   tableStatus,
   type CustomerRecord,
   type MenuItem,
@@ -941,3 +942,222 @@ export function analyticsSummaryToCsv(
 
   return lines.map((row) => row.map(escapeCsvCell).join(',')).join('\n');
 }
+
+// ==================== ORDER HISTORY HELPERS ====================
+
+export type OrderHistoryStatusFilter = 'all' | 'paid' | 'unpaid' | Order['status'];
+export type OrderHistoryChannelFilter = 'all' | 'dine' | 'whatsapp';
+export type OrderHistorySortKey = 'newest' | 'oldest' | 'amount_desc' | 'amount_asc';
+
+export interface OrderHistoryRow {
+  order: Order;
+  shortOrderId: string;
+  totalAmount: number;
+  subtotalAmount: number;
+  tipAmount: number;
+  itemCount: number;
+  itemsSummary: string;
+  customerLabel: string;
+  locationLabel: string;
+  timestamp: number;
+  formattedTime: string;
+  relativeTime: string;
+  statusLabel: string;
+  paymentStatusLabel: string;
+}
+
+export interface OrderHistorySummary {
+  totalOrders: number;
+  totalRevenue: number;
+  paidOrdersCount: number;
+  paidRevenue: number;
+  avgOrderValue: number;
+}
+
+export function formatOrderTimestamp(ts: number): string {
+  const d = new Date(ts);
+  const datePart = d.toLocaleDateString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+  });
+  const timePart = d.toLocaleTimeString('en-IN', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+  });
+  return `${datePart}, ${timePart}`;
+}
+
+export function buildOrderHistoryRows(
+  orders: Order[],
+  menu: MenuItem[],
+  now = Date.now()
+): OrderHistoryRow[] {
+  return [...orders]
+    .sort((a, b) => (b.paidAt ?? b.createdAt) - (a.paidAt ?? a.createdAt))
+    .map((order) => {
+      const subtotalAmount = order.lines.reduce((s, l) => s + linePrice(l, menu), 0);
+      const tipAmount = order.tip || 0;
+      const totalAmount = orderTotal(order, menu) + tipAmount;
+      const itemCount = order.lines.reduce((s, l) => s + l.qty, 0);
+      const itemsSummary = order.lines
+        .map((l) => `${l.qty}× ${byId(l.itemId, menu).name}`)
+        .join(', ');
+      const customerLabel = order.customer
+        ? order.customerPhone
+          ? `${order.customer} (${order.customerPhone})`
+          : order.customer
+        : order.customerPhone || 'Walk-in Guest';
+      const locationLabel =
+        order.channel === 'whatsapp'
+          ? 'WhatsApp Delivery'
+          : order.table !== null
+            ? `Table ${order.table}`
+            : 'Counter';
+      const timestamp = order.paidAt ?? order.createdAt;
+      const statusLabel = order.status.toUpperCase();
+      const paymentStatusLabel = order.paid
+        ? `PAID${order.method ? ` · ${order.method}` : ''}`
+        : 'UNPAID';
+
+      return {
+        order,
+        shortOrderId: `#${shortId(order.id)}`,
+        totalAmount,
+        subtotalAmount,
+        tipAmount,
+        itemCount,
+        itemsSummary,
+        customerLabel,
+        locationLabel,
+        timestamp,
+        formattedTime: formatOrderTimestamp(timestamp),
+        relativeTime: formatRelativeVisit(timestamp, now),
+        statusLabel,
+        paymentStatusLabel,
+      };
+    });
+}
+
+export function filterAndSortOrderHistory(
+  rows: OrderHistoryRow[],
+  opts: {
+    statusFilter?: OrderHistoryStatusFilter;
+    channelFilter?: OrderHistoryChannelFilter;
+    query?: string;
+    sortBy?: OrderHistorySortKey;
+  } = {}
+): OrderHistoryRow[] {
+  const {
+    statusFilter = 'all',
+    channelFilter = 'all',
+    query = '',
+    sortBy = 'newest',
+  } = opts;
+  const q = query.trim().toLowerCase();
+
+  const filtered = rows.filter((row) => {
+    if (statusFilter === 'paid' && !row.order.paid) return false;
+    if (statusFilter === 'unpaid' && row.order.paid) return false;
+    if (
+      statusFilter !== 'all' &&
+      statusFilter !== 'paid' &&
+      statusFilter !== 'unpaid' &&
+      row.order.status !== statusFilter
+    ) {
+      return false;
+    }
+
+    if (channelFilter !== 'all' && row.order.channel !== channelFilter) {
+      return false;
+    }
+
+    if (!q) return true;
+
+    return (
+      row.shortOrderId.toLowerCase().includes(q) ||
+      String(row.order.id).toLowerCase().includes(q) ||
+      row.customerLabel.toLowerCase().includes(q) ||
+      row.locationLabel.toLowerCase().includes(q) ||
+      row.itemsSummary.toLowerCase().includes(q) ||
+      row.statusLabel.toLowerCase().includes(q) ||
+      row.paymentStatusLabel.toLowerCase().includes(q)
+    );
+  });
+
+  return [...filtered].sort((a, b) => {
+    switch (sortBy) {
+      case 'oldest':
+        return a.timestamp - b.timestamp;
+      case 'amount_desc':
+        return b.totalAmount - a.totalAmount || b.timestamp - a.timestamp;
+      case 'amount_asc':
+        return a.totalAmount - b.totalAmount || b.timestamp - a.timestamp;
+      case 'newest':
+      default:
+        return b.timestamp - a.timestamp;
+    }
+  });
+}
+
+export function computeOrderHistorySummary(rows: OrderHistoryRow[]): OrderHistorySummary {
+  let totalRevenue = 0;
+  let paidOrdersCount = 0;
+  let paidRevenue = 0;
+
+  for (const row of rows) {
+    totalRevenue += row.totalAmount;
+    if (row.order.paid) {
+      paidOrdersCount += 1;
+      paidRevenue += row.totalAmount;
+    }
+  }
+
+  return {
+    totalOrders: rows.length,
+    totalRevenue,
+    paidOrdersCount,
+    paidRevenue,
+    avgOrderValue: rows.length > 0 ? Math.round(totalRevenue / rows.length) : 0,
+  };
+}
+
+export function orderHistoryRowsToCsv(rows: OrderHistoryRow[]): string {
+  const headers = [
+    'Order ID',
+    'Timestamp',
+    'Relative Time',
+    'Table / Channel',
+    'Source',
+    'Customer',
+    'Dishes Ordered',
+    'Item Count',
+    'Status',
+    'Payment Status',
+    'Subtotal (INR)',
+    'Tip (INR)',
+    'Total Amount (INR)',
+  ];
+
+  const dataRows = rows.map((row) => [
+    row.shortOrderId,
+    row.formattedTime,
+    row.relativeTime,
+    row.locationLabel,
+    row.order.by === 'guest' ? 'QR Order' : 'Staff POS',
+    row.customerLabel,
+    row.itemsSummary,
+    row.itemCount,
+    row.statusLabel,
+    row.paymentStatusLabel,
+    row.subtotalAmount,
+    row.tipAmount,
+    row.totalAmount,
+  ]);
+
+  return [headers, ...dataRows]
+    .map((r) => r.map(escapeCsvCell).join(','))
+    .join('\n');
+}
+
+
