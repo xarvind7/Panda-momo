@@ -5,6 +5,7 @@ import { BRAND } from '../data';
 import { playChime, useStaffWorkspaceAccess, useStore, verifyStaffAccessCode } from '../store';
 import { showSakugaToast } from '../sakuga';
 import { DeveloperContactButton, Logo } from '../ui';
+import { FloatingFoodAmbience } from './FloatingFoodAmbience';
 
 export default function StaffAccessGate({
   workspaceTitle,
@@ -39,9 +40,12 @@ export default function StaffAccessGate({
   }
 
   return (
-    <div className="admin-login-screen">
-      <div className="admin-login-card crm-login-card">
-        <Logo size={68} />
+    <div className="admin-login-screen admin-food-themed-page">
+      <FloatingFoodAmbience variant="admin" />
+      <div className="admin-login-card crm-login-card admin-login-card-polished">
+        <div className="admin-login-logo-ring">
+          <Logo size={68} />
+        </div>
         <span className="crm-eyebrow" style={{ marginTop: 4 }}>
           STAFF ACCESS REQUIRED
         </span>

@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" width="800" height="600">
+  <defs>
+    <radialGradient id="bg_watermelonmojito" cx="50%" cy="42%" r="68%">
+      <stop offset="0%" stop-color="#FDE6E6" />
+      <stop offset="100%" stop-color="#F5B5B8" />
+    </radialGradient>
+    <radialGradient id="glow_watermelonmojito" cx="36%" cy="28%" r="55%">
+      <stop offset="0%" stop-color="rgba(255,255,255,0.58)" />
+      <stop offset="100%" stop-color="rgba(255,255,255,0)" />
+    </radialGradient>
+  </defs>
+  <rect width="800" height="600" fill="url(#bg_watermelonmojito)" />
+  <rect width="800" height="600" fill="url(#glow_watermelonmojito)" />
+  <ellipse cx="400" cy="540" rx="440" ry="120" fill="rgba(160,104,48,0.08)" />
+  
+        <ellipse cx="400" cy="510" rx="138" ry="32" fill="rgba(44,24,16,0.18)" />
+        <line x1="455" y1="88" x2="420" y2="260" stroke="#BE123C" stroke-width="14" stroke-linecap="round" />
+        <path d="M 300 180 L 328 492 C 332 512, 468 512, 472 492 L 500 180 Z" fill="rgba(255,255,255,0.62)" stroke="#FFFFFF" stroke-width="7" />
+        <path d="M 310 212 L 334 484 C 338 500, 462 500, 466 484 L 490 212 Z" fill="#E11D48" opacity="0.92" />
+        <ellipse cx="400" cy="212" rx="90" ry="26" fill="#FB7185" />
+        <rect x="348" y="245" width="40" height="40" rx="8" fill="rgba(255,255,255,0.45)" transform="rotate(14 368 265)" />
+             <rect x="408" y="275" width="38" height="38" rx="8" fill="rgba(255,255,255,0.45)" transform="rotate(-12 427 294)" />
+             <ellipse cx="365" cy="195" rx="22" ry="12" fill="#15803D" transform="rotate(-24 365 195)" />
+        <circle cx="332" cy="315" r="5" fill="#FFFFFF" opacity="0.65" />
+        <circle cx="344" cy="365" r="4" fill="#FFFFFF" opacity="0.6" />
+        <circle cx="460" cy="340" r="5" fill="#FFFFFF" opacity="0.65" />
+      
+</svg>

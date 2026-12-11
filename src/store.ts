@@ -35,6 +35,7 @@ import {
   type SupabaseSyncInfo,
 } from './supabaseSync';
 import { verifyPasswordAgainstDigest } from './adminCrypto';
+import { playKdsChime } from './kdsChime';
 
 const STORAGE_KEY = 'chai-pana-v1';
 const CHIME_KEY = 'chime';
@@ -734,67 +735,39 @@ export function useStaffWorkspaceAccess(): boolean {
   return hasStaffWorkspaceAccess(s);
 }
 
-// --- Chime (Web Audio two-note sine: 660Hz then 880Hz, 0.16s apart, gain 0.25) ---
-let audioCtx: AudioContext | null = null;
+// --- Chime (delegated to dedicated KDS Web Audio bell & late-alert synthesizer) ---
 
 export function isChimeEnabled(): boolean {
   if (typeof window === 'undefined') return true;
   return window.localStorage.getItem(CHIME_KEY) !== 'off';
 }
 
-export function setChimeEnabled(on: boolean): void {
+export function setChimeEnabled(on: boolean, preview = true): void {
   if (typeof window === 'undefined') return;
   window.localStorage.setItem(CHIME_KEY, on ? 'on' : 'off');
-  if (on) playChime(true);
+  if (on && preview) playKdsChime('new-order', { force: true });
 }
 
 export function playChime(force = false): void {
-  if (typeof window === 'undefined') return;
-  if (!force && !isChimeEnabled()) return;
-  try {
-    const Ctx =
-      window.AudioContext ||
-      (window as unknown as { webkitAudioContext?: typeof AudioContext })
-        .webkitAudioContext;
-    if (!Ctx) return;
-    if (!audioCtx) audioCtx = new Ctx();
-    if (audioCtx.state === 'suspended') {
-      void audioCtx.resume();
-    }
-    const now = audioCtx.currentTime;
-    const notes = [
-      { freq: 660, start: now },
-      { freq: 880, start: now + 0.16 },
-    ];
-    for (const n of notes) {
-      const osc = audioCtx.createOscillator();
-      const gain = audioCtx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(n.freq, n.start);
-      gain.gain.setValueAtTime(0.0001, n.start);
-      gain.gain.exponentialRampToValueAtTime(0.25, n.start + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.0001, n.start + 0.24);
-      osc.connect(gain);
-      gain.connect(audioCtx.destination);
-      osc.start(n.start);
-      osc.stop(n.start + 0.26);
-    }
-  } catch {
-    // Ignore autoplay or Web Audio restrictions
-  }
+  playKdsChime('new-order', { force });
 }
 
 export function useOrderChime(): void {
   const s = useStore();
-  const newCount = s.orders.filter((o) => !o.paid && o.status === 'new').length;
-  const prevCount = useRef<number | null>(null);
+  const seenRef = useRef<Set<number> | null>(null);
 
   useEffect(() => {
-    if (prevCount.current !== null && newCount > prevCount.current) {
-      playChime();
+    const activeNewIds = s.orders
+      .filter((o) => !o.paid && o.status === 'new')
+      .map((o) => o.id);
+    if (seenRef.current !== null) {
+      const hasBrandNew = activeNewIds.some((id) => !seenRef.current!.has(id));
+      if (hasBrandNew) {
+        playKdsChime('new-order');
+      }
     }
-    prevCount.current = newCount;
-  }, [newCount]);
+    seenRef.current = new Set(activeNewIds);
+  }, [s.orders]);
 }
 
 // --- Actions (all flow through authoritative server + real-time SSE broadcast) ---

@@ -78,17 +78,17 @@ define(['./workbox-afac4cd2'], (function (workbox) { 'use strict';
    */
   workbox.precacheAndRoute([{
     "url": "index.html",
-    "revision": "0.cssu4b3rrd8"
+    "revision": "0.k7u32e3c6mo"
   }], {});
   workbox.cleanupOutdatedCaches();
   workbox.registerRoute(new workbox.NavigationRoute(workbox.createHandlerBoundToURL("index.html"), {
     allowlist: [/^\/$/],
     denylist: [/^\/api\//]
   }));
-  workbox.registerRoute(/\/src\/assets\/images\/.*\.(?:jpg|jpeg|png|webp)$/i, new workbox.CacheFirst({
+  workbox.registerRoute(/\/(?:images\/dishes|src\/assets\/images)\/.*\.(?:jpg|jpeg|png|webp)$/i, new workbox.CacheFirst({
     "cacheName": "menu-images-cache",
     plugins: [new workbox.ExpirationPlugin({
-      maxEntries: 40,
+      maxEntries: 160,
       maxAgeSeconds: 2592000
     }), new workbox.CacheableResponsePlugin({
       statuses: [0, 200]

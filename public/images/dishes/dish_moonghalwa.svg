@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" width="800" height="600">
+  <defs>
+    <radialGradient id="bg_moonghalwa" cx="50%" cy="42%" r="68%">
+      <stop offset="0%" stop-color="#FFF1CC" />
+      <stop offset="100%" stop-color="#F2CB78" />
+    </radialGradient>
+    <radialGradient id="glow_moonghalwa" cx="36%" cy="28%" r="55%">
+      <stop offset="0%" stop-color="rgba(255,255,255,0.58)" />
+      <stop offset="100%" stop-color="rgba(255,255,255,0)" />
+    </radialGradient>
+  </defs>
+  <rect width="800" height="600" fill="url(#bg_moonghalwa)" />
+  <rect width="800" height="600" fill="url(#glow_moonghalwa)" />
+  <ellipse cx="400" cy="540" rx="440" ry="120" fill="rgba(160,104,48,0.08)" />
+  
+        <ellipse cx="400" cy="462" rx="225" ry="52" fill="rgba(44,24,16,0.18)" />
+        <ellipse cx="400" cy="355" rx="215" ry="132" fill="#FFFDF8" stroke="#E6C99B" stroke-width="10" />
+        <ellipse cx="400" cy="355" rx="174" ry="102" fill="#FBBF24" />
+        <circle cx="348" cy="345" r="52" fill="#D98A1A" stroke="#B45309" stroke-width="5" />
+        <circle cx="448" cy="340" r="52" fill="#D98A1A" stroke="#B45309" stroke-width="5" />
+        <circle cx="398" cy="382" r="52" fill="#D98A1A" stroke="#B45309" stroke-width="5" />
+        <circle cx="348" cy="332" r="8" fill="#16A34A" />
+        <circle cx="448" cy="328" r="8" fill="#16A34A" />
+        <circle cx="398" cy="370" r="9" fill="#FDE047" />
+        
+    <g opacity="0.52" stroke="#FFFDF8" stroke-width="5" stroke-linecap="round" fill="none">
+      <path d="M 355 215 C 338 170, 376 140, 360 90" />
+      <path d="M 400 205 C 382 155, 422 120, 404 67" />
+      <path d="M 445 215 C 430 170, 465 140, 448 95" />
+    </g>
+      
+</svg>

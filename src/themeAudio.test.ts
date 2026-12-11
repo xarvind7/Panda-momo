@@ -7,12 +7,11 @@ import {
 } from './themeAudio';
 
 describe('themeAudio pure helpers', () => {
-  it('normalizes and toggles between normal and dark theme modes cleanly', () => {
+  it('enforces light-only normal theme mode cleanly (dark mode removed)', () => {
     assert.equal(normalizeThemeMode(null), 'normal');
     assert.equal(normalizeThemeMode('light'), 'normal');
-    assert.equal(normalizeThemeMode('dark'), 'dark');
-    assert.equal(toggleThemeMode('normal'), 'dark');
-    assert.equal(toggleThemeMode('dark'), 'normal');
+    assert.equal(normalizeThemeMode('dark'), 'normal');
+    assert.equal(toggleThemeMode('normal'), 'normal');
   });
 
   it('classifies every UI interaction into the matching anime SFX type', () => {

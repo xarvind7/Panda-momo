@@ -81,7 +81,7 @@ describe('stateActions authoritative reducer', () => {
     const samosa = normalized.menu.find((m) => m.id === 'samosa');
     const masala = normalized.menu.find((m) => m.id === 'masala');
     assert.equal(samosa?.img, 'data:image/jpeg;base64,CUSTOMPHOTO');
-    assert.ok(masala?.img && masala.img.startsWith('/src/assets/images/'));
+    assert.ok(masala?.img && masala.img.startsWith('/images/dishes/'));
   });
 
   it('enforces Admin payment approval gate before unlocking guest receipt', () => {

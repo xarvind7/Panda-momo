@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" width="800" height="600">
+  <defs>
+    <radialGradient id="bg_alookachori" cx="50%" cy="42%" r="68%">
+      <stop offset="0%" stop-color="#FDE9CE" />
+      <stop offset="100%" stop-color="#EFC084" />
+    </radialGradient>
+    <radialGradient id="glow_alookachori" cx="36%" cy="28%" r="55%">
+      <stop offset="0%" stop-color="rgba(255,255,255,0.58)" />
+      <stop offset="100%" stop-color="rgba(255,255,255,0)" />
+    </radialGradient>
+  </defs>
+  <rect width="800" height="600" fill="url(#bg_alookachori)" />
+  <rect width="800" height="600" fill="url(#glow_alookachori)" />
+  <ellipse cx="400" cy="540" rx="440" ry="120" fill="rgba(160,104,48,0.08)" />
+  
+        <ellipse cx="400" cy="458" rx="245" ry="56" fill="rgba(44,24,16,0.16)" />
+        <ellipse cx="400" cy="332" rx="232" ry="150" fill="#E5E7EB" stroke="#9CA3AF" stroke-width="9" />
+        <ellipse cx="400" cy="332" rx="205" ry="128" fill="#F9FAFB" />
+        
+          <g transform="translate(495, 325)">
+            <ellipse cx="0" cy="0" rx="44" ry="32" fill="#CA6D1F" stroke="#9A4E16" stroke-width="4" />
+            <ellipse cx="0" cy="-4" rx="28" ry="18" fill="#F4B860" />
+            <circle cx="-6" cy="-5" r="5" fill="#B91C1C" />
+            <circle cx="8" cy="2" r="5" fill="#15803D" />
+          </g>
+          <g transform="translate(447.5, 378.6935750346352)">
+            <ellipse cx="0" cy="0" rx="44" ry="32" fill="#CA6D1F" stroke="#9A4E16" stroke-width="4" />
+            <ellipse cx="0" cy="-4" rx="28" ry="18" fill="#F4B860" />
+            <circle cx="-6" cy="-5" r="5" fill="#B91C1C" />
+            <circle cx="8" cy="2" r="5" fill="#15803D" />
+          </g>
+          <g transform="translate(352.5, 378.6935750346352)">
+            <ellipse cx="0" cy="0" rx="44" ry="32" fill="#CA6D1F" stroke="#9A4E16" stroke-width="4" />
+            <ellipse cx="0" cy="-4" rx="28" ry="18" fill="#F4B860" />
+            <circle cx="-6" cy="-5" r="5" fill="#B91C1C" />
+            <circle cx="8" cy="2" r="5" fill="#15803D" />
+          </g>
+          <g transform="translate(305, 325)">
+            <ellipse cx="0" cy="0" rx="44" ry="32" fill="#CA6D1F" stroke="#9A4E16" stroke-width="4" />
+            <ellipse cx="0" cy="-4" rx="28" ry="18" fill="#F4B860" />
+            <circle cx="-6" cy="-5" r="5" fill="#B91C1C" />
+            <circle cx="8" cy="2" r="5" fill="#15803D" />
+          </g>
+          <g transform="translate(352.49999999999994, 271.30642496536484)">
+            <ellipse cx="0" cy="0" rx="44" ry="32" fill="#CA6D1F" stroke="#9A4E16" stroke-width="4" />
+            <ellipse cx="0" cy="-4" rx="28" ry="18" fill="#F4B860" />
+            <circle cx="-6" cy="-5" r="5" fill="#B91C1C" />
+            <circle cx="8" cy="2" r="5" fill="#15803D" />
+          </g>
+          <g transform="translate(447.5, 271.3064249653648)">
+            <ellipse cx="0" cy="0" rx="44" ry="32" fill="#CA6D1F" stroke="#9A4E16" stroke-width="4" />
+            <ellipse cx="0" cy="-4" rx="28" ry="18" fill="#F4B860" />
+            <circle cx="-6" cy="-5" r="5" fill="#B91C1C" />
+            <circle cx="8" cy="2" r="5" fill="#15803D" />
+          </g>
+        <ellipse cx="400" cy="326" rx="48" ry="34" fill="#B91C1C" stroke="#FFFDF8" stroke-width="5" />
+        <circle cx="392" cy="322" r="5" fill="#15803D" />
+        <circle cx="412" cy="330" r="4" fill="#FDE047" />
+      
+</svg>

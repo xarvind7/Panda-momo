@@ -10,9 +10,7 @@ import {
   Github,
   Instagram,
   MessageCircle,
-  Moon,
   Smartphone,
-  Sun,
   Volume2,
   VolumeX,
   WifiOff,
@@ -30,10 +28,7 @@ import {
 import {
   playAnimeSfx,
   setAnimeSfxEnabled,
-  setThemeMode,
-  toggleThemeMode,
   useAnimeSfxEnabled,
-  useThemeMode,
 } from './themeAudio';
 import {
   buildPwaInstallUrl,
@@ -41,7 +36,7 @@ import {
   useOnlineStatus,
   usePWAInstall,
 } from './pwaInstall';
-import { BRAND } from './data';
+import { BRAND, resolveDishImageUrl } from './data';
 import { useStore } from './store';
 const FoodQr = lazy(() =>
   import('./components/FoodQr').then((m) => ({ default: m.FoodQr }))
@@ -207,11 +202,13 @@ export function SakugaProgress({
   );
 }
 
-/** Dish photo thumbnail with clean automatic fallback to emoji if URL is empty or fails to load. */
+/** Dish photo thumbnail with automatic path resolution and warm food placeholder fallback on error. */
 export function DishThumb({
   img,
   emoji,
   alt,
+  itemId,
+  cat,
   className = '',
   size,
   decorative = false,
@@ -219,17 +216,23 @@ export function DishThumb({
   img?: string;
   emoji?: string;
   alt: string;
+  itemId?: string;
+  cat?: string;
   className?: string;
   size?: number;
   decorative?: boolean;
 }) {
   const [failed, setFailed] = useState(false);
+  const resolvedSrc = useMemo(
+    () => resolveDishImageUrl(img, itemId, cat),
+    [img, itemId, cat]
+  );
 
   useEffect(() => {
     setFailed(false);
-  }, [img]);
+  }, [resolvedSrc]);
 
-  const showImg = Boolean(img && img.trim()) && !failed;
+  const showImg = Boolean(resolvedSrc) && !failed;
   const dimStyle =
     typeof size === 'number'
       ? { width: size, height: size, minWidth: size, minHeight: size }
@@ -237,24 +240,27 @@ export function DishThumb({
 
   return (
     <span
-      className={`dish-thumb-wrap ${className}`.trim()}
+      className={`dish-thumb-wrap ${!showImg ? 'is-fallback' : ''} ${className}`.trim()}
       style={dimStyle}
       aria-hidden={decorative ? 'true' : undefined}
     >
       {showImg ? (
         <img
-          src={img}
+          src={resolvedSrc}
           alt={decorative ? '' : `${alt} – Panda Momo & Chaipanda Rajnagar`}
-          width={typeof size === 'number' ? size : 64}
-          height={typeof size === 'number' ? size : 64}
+          width={typeof size === 'number' ? size : 400}
+          height={typeof size === 'number' ? size : 300}
           referrerPolicy="no-referrer"
           loading="lazy"
           decoding="async"
           onError={() => setFailed(true)}
         />
       ) : (
-        <span className="dish-thumb-emoji" aria-hidden="true">
-          {emoji || '🍽️'}
+        <span className="dish-thumb-fallback" role={decorative ? undefined : 'img'} aria-label={decorative ? undefined : alt}>
+          <span className="dish-thumb-emoji" aria-hidden="true">
+            {emoji || '🍽️'}
+          </span>
+          {!size && <span className="dish-thumb-fallback-label">{alt}</span>}
         </span>
       )}
     </span>
@@ -877,7 +883,7 @@ export function OfflineIndicator() {
   );
 }
 
-/** Compact Normal/Dark mode + Anime Touch SFX controls. */
+/** Compact Touch SFX control (Light-only premium theme — no dark mode toggle). */
 export function ThemeAndSoundControls({
   compact = false,
   className = '',
@@ -885,40 +891,17 @@ export function ThemeAndSoundControls({
   compact?: boolean;
   className?: string;
 }) {
-  const theme = useThemeMode();
   const sfxOn = useAnimeSfxEnabled();
-  const isDark = theme === 'dark';
 
   return (
     <div className={`mode-controls ${compact ? 'is-compact' : ''} ${className}`.trim()}>
       <button
         type="button"
-        className={`theme-mode-btn ${isDark ? 'is-dark' : 'is-normal'}`}
-        data-testid="theme-mode-toggle"
-        aria-pressed={isDark}
-        aria-label={isDark ? 'Switch to Normal Mode' : 'Switch to Dark Mode'}
-        title={isDark ? 'Normal Mode lagao' : 'Dark Mode lagao'}
-        onClick={() => {
-          const next = toggleThemeMode(theme);
-          setThemeMode(next);
-          playAnimeSfx('tab');
-        }}
-      >
-        {isDark ? (
-          <Sun size={compact ? 13 : 14} strokeWidth={2.3} aria-hidden="true" />
-        ) : (
-          <Moon size={compact ? 13 : 14} strokeWidth={2.3} aria-hidden="true" />
-        )}
-        {!compact && <span>{isDark ? 'Normal' : 'Dark'}</span>}
-      </button>
-
-      <button
-        type="button"
         className={`sfx-toggle-btn ${sfxOn ? 'is-on' : 'is-off'}`}
         data-testid="anime-sfx-toggle"
         aria-pressed={sfxOn}
-        aria-label={sfxOn ? 'Mute anime touch sounds' : 'Enable anime touch sounds'}
-        title={sfxOn ? 'Anime Touch Sound: ON' : 'Anime Touch Sound: OFF'}
+        aria-label={sfxOn ? 'Mute touch sounds' : 'Enable touch sounds'}
+        title={sfxOn ? 'Touch Sound: ON' : 'Touch Sound: OFF'}
         onClick={() => {
           const next = !sfxOn;
           setAnimeSfxEnabled(next);

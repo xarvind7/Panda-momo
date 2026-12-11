@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" width="800" height="600">
+  <defs>
+    <radialGradient id="bg_cheesefries" cx="50%" cy="42%" r="68%">
+      <stop offset="0%" stop-color="#FFF4CC" />
+      <stop offset="100%" stop-color="#F6D67A" />
+    </radialGradient>
+    <radialGradient id="glow_cheesefries" cx="36%" cy="28%" r="55%">
+      <stop offset="0%" stop-color="rgba(255,255,255,0.58)" />
+      <stop offset="100%" stop-color="rgba(255,255,255,0)" />
+    </radialGradient>
+  </defs>
+  <rect width="800" height="600" fill="url(#bg_cheesefries)" />
+  <rect width="800" height="600" fill="url(#glow_cheesefries)" />
+  <ellipse cx="400" cy="540" rx="440" ry="120" fill="rgba(160,104,48,0.08)" />
+  
+        <ellipse cx="400" cy="455" rx="255" ry="56" fill="rgba(44,24,16,0.16)" />
+        <ellipse cx="400" cy="340" rx="236" ry="152" fill="#FFFDF8" stroke="#E5CBA2" stroke-width="10" />
+        <ellipse cx="400" cy="340" rx="210" ry="130" fill="#FFF6E5" />
+        <rect x="270" y="225" width="22" height="170" rx="8" fill="#EAB308" stroke="#B45309" stroke-width="3" transform="rotate(-22.5 280 320)" /><rect x="308" y="243" width="22" height="170" rx="8" fill="#EAB308" stroke="#B45309" stroke-width="3" transform="rotate(-13.5 318 320)" /><rect x="346" y="261" width="22" height="170" rx="8" fill="#EAB308" stroke="#B45309" stroke-width="3" transform="rotate(-4.5 356 320)" /><rect x="384" y="225" width="22" height="170" rx="8" fill="#EAB308" stroke="#B45309" stroke-width="3" transform="rotate(4.5 394 320)" /><rect x="422" y="243" width="22" height="170" rx="8" fill="#EAB308" stroke="#B45309" stroke-width="3" transform="rotate(13.5 432 320)" /><rect x="460" y="261" width="22" height="170" rx="8" fill="#EAB308" stroke="#B45309" stroke-width="3" transform="rotate(22.5 470 320)" />
+        <g transform="translate(595, 415)">
+          <ellipse cx="0" cy="0" rx="64" ry="40" fill="#FFFDF8" stroke="#DFC59B" stroke-width="5" />
+          <ellipse cx="0" cy="0" rx="50" ry="30" fill="#EA580C" />
+        </g>
+        <circle cx="380" cy="330" r="6" fill="#65A30D" />
+        <circle cx="430" cy="355" r="5" fill="#65A30D" />
+      
+</svg>

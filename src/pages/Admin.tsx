@@ -28,6 +28,7 @@ import {
   KeyRound,
   Lock,
   LogOut,
+  Menu,
   Package,
   Pencil,
   Phone,
@@ -44,10 +45,23 @@ import {
   Trash2,
   Users,
   UtensilsCrossed,
+  Volume2,
+  VolumeX,
   Wifi,
+  X,
   XCircle,
 } from 'lucide-react';
 import { FoodQr, renderFoodQrStandeePng } from '../components/FoodQr';
+import { FloatingFoodAmbience } from '../components/FloatingFoodAmbience';
+import {
+  dispatchAdminSystemNotification,
+  formatCallVoiceAlert,
+  formatOrderVoiceAlert,
+  formatPaymentRequestVoiceAlert,
+  isAdminVoiceEnabled,
+  setAdminVoiceEnabled,
+  speakHindi,
+} from '../voicePrompts';
 import { buildTableQrUrl } from '../landingSummary';
 import {
   agoMin,
@@ -402,9 +416,12 @@ export default function Admin() {
 
   if (!authed) {
     return (
-      <div className="admin-login-screen">
-        <div className="admin-login-card crm-login-card">
-          <Logo size={72} />
+      <div className="admin-login-screen admin-food-themed-page">
+        <FloatingFoodAmbience variant="admin" />
+        <div className="admin-login-card crm-login-card admin-login-card-polished">
+          <div className="admin-login-logo-ring">
+            <Logo size={72} />
+          </div>
           <span className="crm-eyebrow" style={{ marginTop: 4 }}>
             RESTAURANT CRM
           </span>
@@ -501,6 +518,127 @@ function AdminDashboard({ onLogout }: { onLogout: () => void }) {
     () => (selectedOrderId ? state.orders.find((o) => o.id === selectedOrderId) || null : null),
     [state.orders, selectedOrderId]
   );
+
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const [voiceAlertsOn, setVoiceAlertsOn] = useState(() => isAdminVoiceEnabled());
+  const voiceAlertsOnRef = useRef(voiceAlertsOn);
+  voiceAlertsOnRef.current = voiceAlertsOn;
+
+  const [liveAdminAlerts, setLiveAdminAlerts] = useState<
+    Array<{
+      id: string;
+      title: string;
+      spokenText: string;
+      table: number;
+      kind: 'order' | 'call' | 'payment';
+      at: number;
+    }>
+  >([]);
+
+  useEffect(() => {
+    if (
+      typeof window !== 'undefined' &&
+      typeof Notification !== 'undefined' &&
+      Notification.permission === 'default'
+    ) {
+      try {
+        Notification.requestPermission().catch(() => {});
+      } catch {
+        // ignore unsupported browser permission calls
+      }
+    }
+  }, []);
+
+  function pushAdminAlert(alert: {
+    id: string;
+    title: string;
+    spokenText: string;
+    table: number;
+    kind: 'order' | 'call' | 'payment';
+  }) {
+    setLiveAdminAlerts((prev) => [{ ...alert, at: Date.now() }, ...prev.filter((a) => a.id !== alert.id)].slice(0, 4));
+    playChime(true);
+    playAnimeSfx('alert', { force: true });
+    if (voiceAlertsOnRef.current) {
+      speakHindi(alert.spokenText);
+    }
+    dispatchAdminSystemNotification(alert.title, alert.spokenText);
+  }
+
+  // Live Hindi Voice + Notification Watcher for Guest Orders
+  const prevOrderIdsRef = useRef<Set<number> | null>(null);
+  useEffect(() => {
+    const ids = new Set(state.orders.map((o) => o.id));
+    if (prevOrderIdsRef.current === null) {
+      prevOrderIdsRef.current = ids;
+      return;
+    }
+    const newlyAdded = state.orders.filter((o) => !prevOrderIdsRef.current!.has(o.id));
+    prevOrderIdsRef.current = ids;
+    for (const ord of newlyAdded) {
+      const tableNum = ord.table ?? 0;
+      const spokenText = formatOrderVoiceAlert(tableNum, false);
+      pushAdminAlert({
+        id: `ord-${ord.id}`,
+        title: tableNum > 0 ? `Order aa gaya · Table ${tableNum}` : 'Naya Order aa gaya',
+        spokenText,
+        table: tableNum,
+        kind: 'order',
+      });
+      showSakugaToast(spokenText, 'green', `T${tableNum || '0'} ORDER!`);
+    }
+  }, [state.orders]);
+
+  // Live Hindi Voice + Notification Watcher for Waiter / Water / Bill / Custom Table Calls
+  const prevCallIdsRef = useRef<Set<number> | null>(null);
+  useEffect(() => {
+    const openCalls = (state.calls || []).filter((c) => !c.done);
+    const ids = new Set(openCalls.map((c) => c.id));
+    if (prevCallIdsRef.current === null) {
+      prevCallIdsRef.current = ids;
+      return;
+    }
+    const freshCalls = openCalls.filter((c) => !prevCallIdsRef.current!.has(c.id));
+    prevCallIdsRef.current = ids;
+    for (const call of freshCalls) {
+      const spokenText = formatCallVoiceAlert(call.table, call.kind);
+      pushAdminAlert({
+        id: `call-${call.id}`,
+        title: `Table ${call.table} · ${call.kind} Call`,
+        spokenText,
+        table: call.table,
+        kind: 'call',
+      });
+      showSakugaToast(spokenText, 'red', `T${call.table} CALL!`);
+    }
+  }, [state.calls]);
+
+  // Live Hindi Voice + Notification Watcher for Table Bill Requests
+  const prevBillReqTablesRef = useRef<Set<number> | null>(null);
+  useEffect(() => {
+    const activeBillTables = Object.entries(state.billReq || {})
+      .filter(([, on]) => Boolean(on))
+      .map(([t]) => Number(t))
+      .filter((n) => Number.isFinite(n));
+    const curSet = new Set(activeBillTables);
+    if (prevBillReqTablesRef.current === null) {
+      prevBillReqTablesRef.current = curSet;
+      return;
+    }
+    const fresh = activeBillTables.filter((t) => !prevBillReqTablesRef.current!.has(t));
+    prevBillReqTablesRef.current = curSet;
+    for (const t of fresh) {
+      const spokenText = formatCallVoiceAlert(t, 'Bill');
+      pushAdminAlert({
+        id: `bill-${t}-${Date.now()}`,
+        title: `Table ${t} · Bill Request`,
+        spokenText,
+        table: t,
+        kind: 'call',
+      });
+      showSakugaToast(spokenText, 'gold', `T${t} BILL!`);
+    }
+  }, [state.billReq]);
 
   // Global Ctrl+K / Cmd+K Command Palette shortcut
   useEffect(() => {
@@ -1110,14 +1248,20 @@ function AdminDashboard({ onLogout }: { onLogout: () => void }) {
     }
   }, [tab]);
 
-  // Alert Admin with anime chime + toast the moment a new Guest submits payment
+  // Alert Admin with chime + Hindi voice + notification the moment a new Guest submits payment
   const prevPendingPayIdsRef = useRef<Set<string>>(new Set(pendingPayments.map((p) => p.id)));
   useEffect(() => {
     const prevIds = prevPendingPayIdsRef.current;
     for (const p of pendingPayments) {
       if (!prevIds.has(p.id)) {
-        playChime(true);
-        playAnimeSfx('alert', { force: true });
+        const spokenText = formatPaymentRequestVoiceAlert(p.table, p.method);
+        pushAdminAlert({
+          id: `pay-${p.id}`,
+          title: `Table ${p.table} · ${p.method} Payment (${fmt(p.amount)})`,
+          spokenText,
+          table: p.table,
+          kind: 'payment',
+        });
         showSakugaToast(
           `Table ${p.table} ne ${fmt(p.amount)} (${p.method}) submit kiya — Payment Received approve karo!`,
           'gold',
@@ -1132,6 +1276,10 @@ function AdminDashboard({ onLogout }: { onLogout: () => void }) {
     const res = approvePaymentRequest(req.id, 'Admin');
     if (res.ok) {
       playAnimeSfx('fanfare', { force: true });
+      const spokenText = formatOrderVoiceAlert(req.table, true);
+      if (voiceAlertsOnRef.current) {
+        speakHindi(spokenText);
+      }
       showSakugaToast(
         `Table ${req.table} ka ${fmt(req.amount)} payment approve ho gaya! Customer ko receipt mil gayi.`,
         'green',
@@ -1246,11 +1394,84 @@ function AdminDashboard({ onLogout }: { onLogout: () => void }) {
   const activeNavLabel = navItems.find((i) => i.id === tab)?.label || 'Overview';
 
   return (
-    <div className="dark-page">
+    <div className="dark-page admin-food-themed-page">
+      <FloatingFoodAmbience variant="admin" />
       <Nav active="admin" />
+
+      {/* Mobile CRM Header & Horizontal Tab Rail (for phone & PWA app screens) */}
+      <div className="crm-mobile-header noprint" data-testid="crm-mobile-header">
+        <div className="crm-mobile-header-row">
+          <button
+            type="button"
+            className="crm-mobile-menu-btn"
+            aria-label="Open CRM menu"
+            onClick={() => setMobileSidebarOpen(true)}
+          >
+            <Menu size={18} strokeWidth={2.4} aria-hidden="true" />
+          </button>
+          <div className="crm-mobile-title-wrap">
+            <strong>{brandName} CRM</strong>
+            <span className="tabular-nums">Aaj ki Sale · {fmt(todaySettledRevenue)}</span>
+          </div>
+          <button
+            type="button"
+            className={`crm-mobile-voice-btn ${voiceAlertsOn ? 'is-on' : ''}`}
+            onClick={() => {
+              const next = !voiceAlertsOn;
+              setVoiceAlertsOn(next);
+              setAdminVoiceEnabled(next);
+              if (next) {
+                speakHindi('Admin voice alerts chalu ho gaye hain.');
+              }
+            }}
+            aria-label={voiceAlertsOn ? 'Disable Hindi voice alerts' : 'Enable Hindi voice alerts'}
+          >
+            {voiceAlertsOn ? (
+              <Volume2 size={16} strokeWidth={2.3} aria-hidden="true" />
+            ) : (
+              <VolumeX size={16} strokeWidth={2.3} aria-hidden="true" />
+            )}
+          </button>
+        </div>
+        <div className="crm-mobile-tab-rail" role="tablist" aria-label="Mobile Admin tabs">
+          {navItems.map((t) => {
+            const isAct = tab === t.id;
+            return (
+              <button
+                key={`mob-${t.id}`}
+                type="button"
+                role="tab"
+                aria-selected={isAct}
+                className={`crm-mobile-tab-pill ${isAct ? 'on' : ''}`}
+                onClick={() => setTab(t.id)}
+              >
+                <span aria-hidden="true" style={{ display: 'inline-flex' }}>
+                  {t.icon}
+                </span>
+                <span>{t.label}</span>
+                {typeof t.badge === 'number' && t.badge > 0 && (
+                  <span className="crm-mobile-tab-badge tabular-nums">{t.badge}</span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Mobile Sidebar Drawer Backdrop */}
+      {mobileSidebarOpen && (
+        <div
+          className="crm-mobile-drawer-backdrop noprint"
+          onClick={() => setMobileSidebarOpen(false)}
+        />
+      )}
+
       <div className="crm-shell">
-        {/* Sidebar / Mobile Tab Rail */}
-        <aside className="crm-sidebar noprint" aria-label="Admin CRM navigation">
+        {/* Sidebar / Slide-out Drawer on Phone */}
+        <aside
+          className={`crm-sidebar noprint ${mobileSidebarOpen ? 'is-mobile-open' : ''}`}
+          aria-label="Admin CRM navigation"
+        >
           <div className="crm-brand-box">
             <Logo size={40} />
             <div style={{ minWidth: 0, flex: 1 }}>
@@ -1263,10 +1484,23 @@ function AdminDashboard({ onLogout }: { onLogout: () => void }) {
               data-testid="crm-sidebar-edit-brand-btn"
               title="Restaurant Name & Logo change karo"
               aria-label="Edit restaurant name and logo"
-              onClick={() => setTab('settings')}
+              onClick={() => {
+                setTab('settings');
+                setMobileSidebarOpen(false);
+              }}
             >
               <Pencil size={13} strokeWidth={2.3} aria-hidden="true" />
             </button>
+            {mobileSidebarOpen && (
+              <button
+                type="button"
+                className="crm-mobile-drawer-close"
+                aria-label="Close CRM menu"
+                onClick={() => setMobileSidebarOpen(false)}
+              >
+                <X size={16} strokeWidth={2.4} aria-hidden="true" />
+              </button>
+            )}
           </div>
 
           <div className="crm-sidebar-pulse" aria-label="Today settled sales summary">
@@ -1288,7 +1522,10 @@ function AdminDashboard({ onLogout }: { onLogout: () => void }) {
                     role="tab"
                     aria-selected={isAct}
                     className={`crm-nav-btn ${isAct ? 'on' : ''}`}
-                    onClick={() => setTab(t.id)}
+                    onClick={() => {
+                      setTab(t.id);
+                      setMobileSidebarOpen(false);
+                    }}
                   >
                     <span className="crm-nav-left">
                       <span aria-hidden="true" style={{ display: 'inline-flex' }}>
@@ -1316,11 +1553,37 @@ function AdminDashboard({ onLogout }: { onLogout: () => void }) {
             menu={state.menu}
             now={now}
             selectedOrderId={selectedOrderId}
-            onSelectOrder={(order) => setSelectedOrderId(order.id)}
-            onOpenFullOrderHistory={() => setTab('order-history')}
+            onSelectOrder={(order) => {
+              setSelectedOrderId(order.id);
+              setMobileSidebarOpen(false);
+            }}
+            onOpenFullOrderHistory={() => {
+              setTab('order-history');
+              setMobileSidebarOpen(false);
+            }}
           />
 
           <div className="crm-sidebar-foot">
+            <button
+              type="button"
+              className="btn-ghost-dark"
+              data-testid="crm-voice-toggle-btn"
+              onClick={() => {
+                const next = !voiceAlertsOn;
+                setVoiceAlertsOn(next);
+                setAdminVoiceEnabled(next);
+                if (next) {
+                  speakHindi('Admin Hindi voice alerts chalu ho gaye hain.');
+                }
+              }}
+            >
+              {voiceAlertsOn ? (
+                <Volume2 size={14} strokeWidth={2.2} aria-hidden="true" />
+              ) : (
+                <VolumeX size={14} strokeWidth={2.2} aria-hidden="true" />
+              )}
+              <span>{voiceAlertsOn ? 'Voice Alerts: ON' : 'Voice Alerts: OFF'}</span>
+            </button>
             <button
               type="button"
               className="btn-ghost-dark"
@@ -1347,6 +1610,45 @@ function AdminDashboard({ onLogout }: { onLogout: () => void }) {
 
         {/* Main Workspace */}
         <main className="crm-main">
+          {/* Live Hindi Voice & Notification Alert Stack for Orders, Waiter & Water Calls */}
+          {liveAdminAlerts.length > 0 && (
+            <div
+              className="crm-live-alert-stack noprint"
+              data-testid="crm-live-alert-stack"
+              role="status"
+              aria-live="assertive"
+            >
+              {liveAdminAlerts.map((alert) => (
+                <div key={alert.id} className={`crm-live-alert-card is-${alert.kind}`}>
+                  <div className="crm-live-alert-copy">
+                    <strong>{alert.title}</strong>
+                    <span>{alert.spokenText}</span>
+                  </div>
+                  <div className="crm-live-alert-actions">
+                    <button
+                      type="button"
+                      className="crm-live-alert-replay"
+                      onClick={() => speakHindi(alert.spokenText)}
+                      title="Dobara suno"
+                    >
+                      <Volume2 size={14} strokeWidth={2.4} aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      className="crm-live-alert-dismiss"
+                      onClick={() =>
+                        setLiveAdminAlerts((prev) => prev.filter((a) => a.id !== alert.id))
+                      }
+                      aria-label="Dismiss alert"
+                    >
+                      <X size={14} strokeWidth={2.4} aria-hidden="true" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
           {/* Executive Contextual Topbar */}
           <div className="crm-workspace-topbar noprint">
             <div className="crm-breadcrumb">
@@ -1355,6 +1657,30 @@ function AdminDashboard({ onLogout }: { onLogout: () => void }) {
               <strong>{activeNavLabel}</strong>
             </div>
             <div className="crm-topbar-right">
+              <button
+                type="button"
+                className={`btn-ghost-dark crm-voice-pill-btn ${voiceAlertsOn ? 'is-on' : ''}`}
+                data-testid="crm-voice-test-btn"
+                onClick={() => {
+                  if (!voiceAlertsOn) {
+                    setVoiceAlertsOn(true);
+                    setAdminVoiceEnabled(true);
+                  }
+                  const sample = formatOrderVoiceAlert(8, false);
+                  pushAdminAlert({
+                    id: `test-${Date.now()}`,
+                    title: 'Voice Alert Test · Table 8',
+                    spokenText: sample,
+                    table: 8,
+                    kind: 'order',
+                  });
+                }}
+                title="Hindi Voice Alert test karo"
+                style={{ fontSize: 12.5, padding: '6px 10px' }}
+              >
+                <Volume2 size={13} strokeWidth={2.3} aria-hidden="true" />
+                <span>{voiceAlertsOn ? 'Voice Live · Test' : 'Enable Voice'}</span>
+              </button>
               <button
                 type="button"
                 className="btn-ghost-dark"

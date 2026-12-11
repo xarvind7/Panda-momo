@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import {
   addTableToList,
   backfillMenuImages,
@@ -45,23 +47,38 @@ import {
   type Line,
 } from './data';
 
-test('seed menu has 32 items (including expanded Momos, Pizza, Chai, Snacks, Maggi, Cold & Meetha), dish photos for all items, and Doodh starts low (<25%)', () => {
+test('seed menu has 100 unique items with 100 unique photographic dish images on disk, and Doodh starts low (<25%)', () => {
   const seed = makeSeed(true, 1_700_000_000_000);
-  assert.equal(seed.menu.length, 32);
+  assert.equal(seed.menu.length, 100);
+  const uniqueNames = new Set(seed.menu.map((m) => m.name.trim().toLowerCase()));
+  assert.equal(uniqueNames.size, 100, 'all 100 menu items must have unique names');
+  const uniqueImgs = new Set(seed.menu.map((m) => m.img));
+  assert.equal(uniqueImgs.size, 100, 'all 100 menu items must have unique image paths');
+
   for (const id of ['momo', 'kurkuremomo', 'frymomo', 'pizza', 'paneermomo', 'cheesemomo', 'paneerpizza']) {
     const found = seed.menu.find((m) => m.id === id);
     assert.ok(found, `missing signature dish ${id}`);
     assert.equal(found.cat, 'Momos & Pizza');
   }
   for (const item of seed.menu) {
-    assert.ok(item.img && /^\/src\/assets\/images\/.+\.jpg$/.test(item.img), `missing img for ${item.id}`);
+    assert.ok(item.img && /^\/images\/dishes\/.+\.jpg$/.test(item.img), `missing bundled jpg img for ${item.id}: ${item.img}`);
+    const diskPath = path.resolve(process.cwd(), 'public', item.img.replace(/^\//, ''));
+    assert.ok(fs.existsSync(diskPath) && fs.statSync(diskPath).size > 1024, `image file missing on disk for ${item.id}: ${diskPath}`);
   }
   const top = computeTopDishes(seed.orders, seed.menu, 3);
   assert.ok(top.length > 0);
-  assert.ok(top[0].img && top[0].img.startsWith('/src/assets/images/'));
+  assert.ok(top[0].img && top[0].img.startsWith('/images/dishes/'));
   const stripped = seed.menu.map((m) => ({ ...m, img: undefined }));
   const restored = backfillMenuImages(stripped);
-  assert.equal(restored.every((m) => Boolean(m.img)), true);
+  assert.equal(restored.every((m) => Boolean(m.img && m.img.startsWith('/images/dishes/'))), true);
+  const legacyPaths = seed.menu.slice(0, 32).map((m) => ({
+    ...m,
+    img: '/src/assets/images/dish_fried_momo_1796116598659.jpg',
+  }));
+  const migrated = backfillMenuImages(legacyPaths);
+  assert.equal(migrated.length, 100);
+  const chilli = migrated.find((m) => m.id === 'chillipotato');
+  assert.equal(chilli?.img, '/images/dishes/dish_honey_chilli_potato_1796989350927.jpg');
   const doodh = seed.stock.find((s) => s.name === 'Doodh');
   assert.ok(doodh);
   assert.equal(isLowStock(doodh), true);
@@ -418,7 +435,7 @@ test('halfPrice, formatLineTitle, resolveComboCards, and filterAndSortMenu work 
   assert.equal(supportsHalfPortion(byId('masala', seed.menu)), false);
 
   const combos = resolveComboCards(seed.menu);
-  assert.equal(combos.length, 4);
+  assert.ok(combos.length >= 20, `expected at least 20 combos, got ${combos.length}`);
   assert.equal(combos[0].totalPrice, 80); // Kulhad (40) + Samosa (40)
 
   const lowToHigh = filterAndSortMenu(seed.menu, {

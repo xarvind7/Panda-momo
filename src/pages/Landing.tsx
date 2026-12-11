@@ -19,7 +19,6 @@ import {
   Play,
   QrCode,
   ShieldCheck,
-  Sparkles,
   Unlock,
   UtensilsCrossed,
   X,
@@ -45,24 +44,12 @@ import {
   ThemeAndSoundControls,
 } from '../ui';
 import { buildDishImageAlt } from '../seo';
+import { ChaiSteamWisps, FloatingFoodAmbience } from '../components/FloatingFoodAmbience';
 
 const EASE_OUT = [0.16, 1, 0.3, 1] as const;
 
-const HERO_FEAST_IMG = '/src/assets/images/panda_momo_hero_feast_1795084063789.jpg';
-const WORKSPACE_GUEST_IMG = '/src/assets/images/panda_momo_menu_banner_1795084064699.jpg';
-
-const CAT_EMOJI_MAP: Record<string, string> = {
-  'Momos & Pizza': '🥟',
-  Chai: '🍵',
-  Snacks: '🥪',
-  'Maggi & Rolls': '🍜',
-  Cold: '🧋',
-  Meetha: '🍮',
-};
-
-function getCatEmoji(cat: string): string {
-  return CAT_EMOJI_MAP[cat] ?? '🍽️';
-}
+const HERO_FEAST_IMG = '/images/dishes/panda_momo_hero_feast_1795084063789.jpg';
+const WORKSPACE_GUEST_IMG = '/images/dishes/panda_momo_menu_banner_1795084064699.jpg';
 
 export default function Landing() {
   const state = useStore();
@@ -100,6 +87,7 @@ export default function Landing() {
   const [deckIdx, setDeckIdx] = useState(0);
   const [autoSwipePaused, setAutoSwipePaused] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [heroTilt, setHeroTilt] = useState({ rx: 0, ry: 0 });
   const swiperTrackRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -283,7 +271,8 @@ export default function Landing() {
   );
 
   return (
-    <div className="landing-page">
+    <div className="landing-page landing-page-3d">
+      <FloatingFoodAmbience variant="landing" />
       {/* 3-Zone Editorial Top Bar */}
       <header className="landing-topbar">
         <div className="landing-topbar-inner">
@@ -479,18 +468,17 @@ export default function Landing() {
         {/* 2-Column Editorial Split Hero */}
         <section className="landing-hero-split" aria-label="Panda Momo overview">
           <div className="landing-hero-copy">
-            <motion.span
+            <motion.p
               className="landing-kicker"
-              initial={{ opacity: 0, y: 10 }}
+              initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.24, ease: EASE_OUT }}
             >
-              <span className="landing-kicker-dot" aria-hidden="true" />
-              <span>Chaipanda Rajnagar · {brandName} · Digital Restro</span>
-            </motion.span>
+              Chaipanda Rajnagar · {brandName} · Digital Restro
+            </motion.p>
             <motion.h1
               className="landing-title"
-              initial={{ opacity: 0, y: 14 }}
+              initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.28, delay: 0.04, ease: EASE_OUT }}
             >
@@ -498,35 +486,14 @@ export default function Landing() {
             </motion.h1>
             <motion.p
               className="landing-pitch"
-              initial={{ opacity: 0, y: 12 }}
+              initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.28, delay: 0.08, ease: EASE_OUT }}
             >
-              {brandName} (Chaipanda Rajnagar) — Rajnagar Viral Restaurant &amp; Digital Restro by
-              Risabh Chai Panda. Universal QR scan karo, khaali table chuno aur live kitchen
-              countdown ke saath garma-garam momos aur kulhad chai order karo.
+              {brandName} (Chaipanda Rajnagar) by Risabh Chai Panda — table par rakha QR scan
+              karein, apni seat chunein aur live kitchen timer ke saath garma-garam steamed momos
+              aur kulhad chai seedhe order karein.
             </motion.p>
-
-            <motion.div
-              className="landing-hero-highlights"
-              aria-label="Key restaurant features"
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.26, delay: 0.1, ease: EASE_OUT }}
-            >
-              <span className="landing-feature-chip">
-                <QrCode size={13} strokeWidth={2.3} aria-hidden="true" />
-                <span>1-Tap QR Table Check-In</span>
-              </span>
-              <span className="landing-feature-chip">
-                <Flame size={13} strokeWidth={2.3} aria-hidden="true" />
-                <span>Steaming Fresh Momos &amp; Chai</span>
-              </span>
-              <span className="landing-feature-chip">
-                <Clock size={13} strokeWidth={2.3} aria-hidden="true" />
-                <span>Live Kitchen Countdown</span>
-              </span>
-            </motion.div>
 
             <motion.div
               className="landing-hero-actions"
@@ -537,22 +504,20 @@ export default function Landing() {
               <motion.a
                 href="#/m"
                 className="btn landing-cta-primary"
-                whileHover={{ y: -1.5 }}
-                whileTap={{ scale: 0.97 }}
+                whileHover={{ y: -1 }}
+                whileTap={{ scale: 0.98 }}
                 transition={SPRING}
               >
-                <UtensilsCrossed size={16} strokeWidth={2.2} aria-hidden="true" />
                 <span>Guest Menu Kholo</span>
-                <ArrowRight size={16} strokeWidth={2.3} aria-hidden="true" />
+                <ArrowRight size={16} strokeWidth={2.2} aria-hidden="true" />
               </motion.a>
               <motion.a
                 href="#/admin"
                 className="chip landing-cta-secondary"
-                whileHover={{ y: -1.5 }}
-                whileTap={{ scale: 0.97 }}
+                whileHover={{ y: -1 }}
+                whileTap={{ scale: 0.98 }}
                 transition={SPRING}
               >
-                <ShieldCheck size={15} strokeWidth={2.2} aria-hidden="true" />
                 <span>Admin CRM</span>
               </motion.a>
             </motion.div>
@@ -564,52 +529,63 @@ export default function Landing() {
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.28, delay: 0.16, ease: EASE_OUT }}
             >
-              <div className="landing-metric landing-metric-gold">
+              <div className="landing-metric">
                 <strong className="tabular-nums">
                   <CountUp value={summary.availableDishes} />
                 </strong>
-                <span>Fresh Dishes</span>
+                <span>Fresh dishes daily</span>
               </div>
-              <div className="landing-metric landing-metric-green">
+              <div className="landing-metric">
                 <strong className="tabular-nums">
                   <CountUp value={summary.freeTables} />/{summary.totalTables}
                 </strong>
-                <span>Free Tables Now</span>
+                <span>Tables open now</span>
               </div>
-              <div className="landing-metric landing-metric-amber">
+              <div className="landing-metric">
                 <strong className="tabular-nums">
                   <CountUp value={summary.liveEtaMin} prefix="~" suffix=" min" />
                 </strong>
-                <span>Live Kitchen ETA</span>
+                <span>Kitchen prep time</span>
               </div>
             </motion.div>
           </div>
 
           <motion.div
-            className="landing-hero-media landing-hero-swiper-card"
+            className="landing-hero-media landing-hero-swiper-card landing-hero-3d-card"
             data-testid="landing-hero-dish-carousel"
             initial={{ opacity: 0, scale: 0.98, y: 12 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            transition={{ duration: 0.36, delay: 0.08, ease: EASE_OUT }}
+            animate={{
+              opacity: 1,
+              scale: 1,
+              y: 0,
+              rotateX: heroTilt.rx,
+              rotateY: heroTilt.ry,
+            }}
+            style={{ transformPerspective: 1100 }}
+            transition={{ duration: 0.32, ease: EASE_OUT }}
             onMouseEnter={() => setHeroPaused(true)}
-            onMouseLeave={() => setHeroPaused(false)}
+            onMouseMove={(e) => {
+              const rect = e.currentTarget.getBoundingClientRect();
+              const px = (e.clientX - rect.left) / Math.max(1, rect.width) - 0.5;
+              const py = (e.clientY - rect.top) / Math.max(1, rect.height) - 0.5;
+              setHeroTilt({ rx: -py * 7, ry: px * 7 });
+            }}
+            onMouseLeave={() => {
+              setHeroPaused(false);
+              setHeroTilt({ rx: 0, ry: 0 });
+            }}
           >
-            {/* Top floating status & controls bar */}
+            <ChaiSteamWisps className="landing-hero-steam" />
+            {/* Top minimal editorial controls bar */}
             <div className="landing-hero-slide-topbar">
               <div className="landing-hero-slide-badges">
                 <span className="landing-hero-live-pill">
                   <span>
                     {activeHeroDish
-                      ? `${getCatEmoji(activeHeroDish.cat)} ${activeHeroDish.cat || 'Signature'}`
-                      : 'Steaming Fresh'}
+                      ? `${activeHeroDish.cat || 'Signature'}${isBestsellerDish(activeHeroDish) ? ' · Bestseller' : ''}`
+                      : 'House Signature'}
                   </span>
                 </span>
-                {activeHeroDish && isBestsellerDish(activeHeroDish) && (
-                  <span className="landing-hero-bestseller-pill">
-                    <Flame size={11} strokeWidth={2.5} aria-hidden="true" />
-                    <span>Bestseller</span>
-                  </span>
-                )}
               </div>
 
               <div className="landing-hero-nav-group">
@@ -619,7 +595,7 @@ export default function Landing() {
                   onClick={() => stepHeroSlide(-1)}
                   aria-label="Previous dish"
                 >
-                  <ChevronLeft size={15} strokeWidth={2.5} />
+                  <ChevronLeft size={15} strokeWidth={2.2} />
                 </button>
                 <button
                   type="button"
@@ -627,73 +603,64 @@ export default function Landing() {
                   onClick={() => stepHeroSlide(1)}
                   aria-label="Next dish"
                 >
-                  <ChevronRight size={15} strokeWidth={2.5} />
+                  <ChevronRight size={15} strokeWidth={2.2} />
                 </button>
               </div>
             </div>
 
-            {/* Auto-Swiping Dish Visual Frame */}
-            <AnimatePresence mode="wait" initial={false}>
-              <motion.div
-                key={activeHeroDish ? activeHeroDish.id : 'fallback-hero'}
-                className="landing-hero-slide-stage"
-                initial={{ opacity: 0, x: heroDir * 44, scale: 1.03 }}
-                animate={{ opacity: 1, x: 0, scale: 1 }}
-                exit={{ opacity: 0, x: heroDir * -44, scale: 0.98 }}
-                transition={{ duration: 0.38, ease: EASE_OUT }}
-                drag="x"
-                dragConstraints={{ left: 0, right: 0 }}
-                dragElastic={0.18}
-                onDragEnd={(_e, info) => {
-                  if (info.offset.x < -35) stepHeroSlide(1);
-                  else if (info.offset.x > 35) stepHeroSlide(-1);
-                }}
-              >
-                {activeHeroDish && activeHeroDish.img && !failedDishImgs[activeHeroDish.id] ? (
-                  <img
-                    src={activeHeroDish.img}
-                    alt={buildDishImageAlt(activeHeroDish)}
-                    width={640}
-                    height={480}
-                    fetchPriority="high"
-                    decoding="async"
-                    referrerPolicy="no-referrer"
-                    onError={() =>
-                      setFailedDishImgs((prev) => ({ ...prev, [activeHeroDish.id]: true }))
-                    }
-                  />
-                ) : !heroImgFailed ? (
-                  <img
-                    src={HERO_FEAST_IMG}
-                    alt="Steaming handcrafted momos in bamboo steamer with red chili chutney and kulhad masala chai at Panda Momo Chaipanda Rajnagar Digital Restro"
-                    width={640}
-                    height={480}
-                    fetchPriority="high"
-                    decoding="async"
-                    referrerPolicy="no-referrer"
-                    onError={() => setHeroImgFailed(true)}
-                  />
-                ) : (
-                  <div className="landing-hero-fallback">
-                    <Logo size={72} />
-                    <span>{brandName} · Steaming Fresh</span>
-                  </div>
-                )}
-              </motion.div>
-            </AnimatePresence>
+            {/* Instant-Sync Dish Visual Frame */}
+            <motion.div
+              key={activeHeroDish ? activeHeroDish.id : 'fallback-hero'}
+              className="landing-hero-slide-stage"
+              initial={{ opacity: 0.72, scale: 1.02 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{ duration: 0.34, ease: EASE_OUT }}
+              drag="x"
+              dragConstraints={{ left: 0, right: 0 }}
+              dragElastic={0.18}
+              onDragEnd={(_e, info) => {
+                if (info.offset.x < -35) stepHeroSlide(1);
+                else if (info.offset.x > 35) stepHeroSlide(-1);
+              }}
+            >
+              {activeHeroDish && activeHeroDish.img && !failedDishImgs[activeHeroDish.id] ? (
+                <img
+                  src={activeHeroDish.img}
+                  alt={buildDishImageAlt(activeHeroDish)}
+                  width={640}
+                  height={480}
+                  fetchPriority="high"
+                  decoding="async"
+                  referrerPolicy="no-referrer"
+                  onError={() =>
+                    setFailedDishImgs((prev) => ({ ...prev, [activeHeroDish.id]: true }))
+                  }
+                />
+              ) : !heroImgFailed ? (
+                <img
+                  src={HERO_FEAST_IMG}
+                  alt="Steaming handcrafted momos in bamboo steamer with red chili chutney and kulhad masala chai at Panda Momo Chaipanda Rajnagar Digital Restro"
+                  width={640}
+                  height={480}
+                  fetchPriority="high"
+                  decoding="async"
+                  referrerPolicy="no-referrer"
+                  onError={() => setHeroImgFailed(true)}
+                />
+              ) : (
+                <div className="landing-hero-fallback">
+                  <Logo size={72} />
+                  <span>{brandName} · Steaming Fresh</span>
+                </div>
+              )}
+            </motion.div>
 
             {/* Bottom Dish Info Scrim + Price & Quick Order CTA */}
             <div className="landing-hero-scrim landing-hero-dish-scrim">
               <div className="landing-hero-dish-meta-row">
                 <div className="landing-hero-dish-copy">
                   <span className="landing-hero-caption-title">
-                    {activeHeroDish ? (
-                      <>
-                        {activeHeroDish.emoji} {activeHeroDish.name}
-                      </>
-                    ) : (
-                      'Steamed Momos & Kulhad Chai'
-                    )}
+                    {activeHeroDish ? activeHeroDish.name : 'Steamed Momos & Kulhad Chai'}
                   </span>
                   <span className="landing-hero-caption-sub">
                     {activeHeroDish
@@ -708,7 +675,7 @@ export default function Landing() {
                       {fmt(activeHeroDish.price)}
                     </div>
                     <span className="landing-hero-prep-tag tabular-nums">
-                      <Clock size={11} strokeWidth={2.3} aria-hidden="true" /> ~{activeHeroDish.prep}m
+                      ~{activeHeroDish.prep} min
                     </span>
                   </div>
                 )}
@@ -751,12 +718,11 @@ export default function Landing() {
           <div className="landing-section-head landing-swiper-head">
             <div>
               <span className="landing-swiper-kicker">
-                <Sparkles size={12} strokeWidth={2.4} aria-hidden="true" />
-                <span>AUTO-SWIPE LIVE MENU · {availDishes.length} FRESH DISHES</span>
+                Kitchen Menu · {availDishes.length} Fresh Dishes
               </span>
               <h2 id="auto-dish-swiper-heading">Garma-Garam Signature Dishes</h2>
               <p className="landing-section-sub">
-                Saari dishes apne-aap swipe ho rahi hain — kisi bhi dish par tap karke direct Guest Menu me order lagayein, ya hold karke full-screen preview dekhein.
+                Kisi bhi dish par tap karke direct Guest Menu me order lagayein, ya hold karke full-screen photo dekhein.
               </p>
             </div>
 
@@ -769,13 +735,13 @@ export default function Landing() {
               >
                 {autoSwipePaused ? (
                   <>
-                    <Play size={13} strokeWidth={2.4} aria-hidden="true" />
-                    <span>Auto-Swipe On</span>
+                    <Play size={13} strokeWidth={2.2} aria-hidden="true" />
+                    <span>Resume</span>
                   </>
                 ) : (
                   <>
-                    <Pause size={13} strokeWidth={2.4} aria-hidden="true" />
-                    <span>Auto-Swiping</span>
+                    <Pause size={13} strokeWidth={2.2} aria-hidden="true" />
+                    <span>Pause</span>
                   </>
                 )}
               </button>
@@ -785,7 +751,7 @@ export default function Landing() {
                 onClick={() => stepDeckSlide(-1)}
                 aria-label="Swipe dishes left"
               >
-                <ChevronLeft size={17} strokeWidth={2.5} />
+                <ChevronLeft size={16} strokeWidth={2.2} />
               </button>
               <button
                 type="button"
@@ -793,12 +759,12 @@ export default function Landing() {
                 onClick={() => stepDeckSlide(1)}
                 aria-label="Swipe dishes right"
               >
-                <ChevronRight size={17} strokeWidth={2.5} />
+                <ChevronRight size={16} strokeWidth={2.2} />
               </button>
             </div>
           </div>
 
-          {/* Category Filter Chips */}
+          {/* Clean Editorial Category Tabs */}
           <div className="landing-swiper-cats" role="tablist" aria-label="Filter auto-swiping dishes">
             {menuCategories.map((cat) => {
               const isAll = cat === 'all';
@@ -806,7 +772,6 @@ export default function Landing() {
                 ? availDishes.length
                 : availDishes.filter((d) => d.cat === cat).length;
               const label = isAll ? 'All Dishes' : cat;
-              const emoji = isAll ? '🍽️' : getCatEmoji(cat);
               return (
                 <button
                   key={cat}
@@ -819,7 +784,6 @@ export default function Landing() {
                     setDeckIdx(0);
                   }}
                 >
-                  <span>{emoji}</span>
                   <span>{label}</span>
                   <span className="landing-swiper-cat-count tabular-nums">{count}</span>
                 </button>
@@ -827,7 +791,7 @@ export default function Landing() {
             })}
           </div>
 
-          {/* Horizontal Auto-Swiping Snap Carousel Track */}
+          {/* Horizontal Editorial Dish Showcase Track */}
           <div className="landing-dish-track-viewport">
             <div
               ref={swiperTrackRef}
@@ -848,8 +812,8 @@ export default function Landing() {
                     className={`landing-dish-slide-card ${isActive ? 'is-spotlight' : ''}`}
                     {...getHoldBindProps(dish)}
                     onMouseEnter={() => setDeckIdx(idx)}
-                    whileHover={{ y: -6 }}
-                    whileTap={{ scale: 0.98 }}
+                    whileHover={{ y: -3 }}
+                    whileTap={{ scale: 0.99 }}
                     transition={SPRING}
                   >
                     <div className="landing-dish-slide-media">
@@ -867,29 +831,23 @@ export default function Landing() {
                           }
                         />
                       ) : (
-                        <div className="landing-dish-slide-emoji-fallback" aria-hidden="true">
-                          <span>{dish.emoji}</span>
+                        <div className="landing-dish-slide-emoji-fallback" role="img" aria-label={dish.name}>
+                          <span className="landing-dish-fallback-emoji" aria-hidden="true">{dish.emoji}</span>
+                          <span className="landing-dish-fallback-name">{dish.name}</span>
                         </div>
                       )}
 
-                      <div className="landing-dish-slide-top-tags">
-                        <span className="landing-dish-cat-tag">
-                          {getCatEmoji(dish.cat)} {dish.cat}
-                        </span>
-                        {bestseller && (
-                          <span className="landing-dish-hot-tag">
-                            <Flame size={11} strokeWidth={2.5} aria-hidden="true" />
-                            <span>Bestseller</span>
-                          </span>
-                        )}
-                      </div>
+                      {bestseller && (
+                        <div className="landing-dish-slide-top-tags">
+                          <span className="landing-dish-hot-tag">Bestseller</span>
+                        </div>
+                      )}
                     </div>
 
                     <div className="landing-dish-slide-body">
+                      <span className="landing-dish-kicker-text">{dish.cat}</span>
                       <div className="landing-dish-slide-title-row">
-                        <h3 className="landing-dish-slide-title">
-                          <span>{dish.emoji}</span> {dish.name}
-                        </h3>
+                        <h3 className="landing-dish-slide-title">{dish.name}</h3>
                         <span className="landing-dish-inline-price tabular-nums">
                           {fmt(dish.price)}
                         </span>
@@ -898,12 +856,12 @@ export default function Landing() {
 
                       <div className="landing-dish-slide-foot">
                         <span className="landing-dish-prep-meta tabular-nums">
-                          <Clock size={12} strokeWidth={2.3} aria-hidden="true" /> ~{dish.prep} min
-                          {dish.spice ? ` · ${'🌶️'.repeat(dish.spice)}` : ''}
+                          ~{dish.prep} min prep
+                          {dish.spice ? ` · ${dish.spice === 1 ? 'Mild' : dish.spice === 2 ? 'Medium Spice' : 'Spicy'}` : ''}
                         </span>
                         <span className="landing-dish-order-cta">
                           <span>Order</span>
-                          <ArrowRight size={13} strokeWidth={2.5} aria-hidden="true" />
+                          <ArrowRight size={13} strokeWidth={2.2} aria-hidden="true" />
                         </span>
                       </div>
                     </div>
@@ -1113,9 +1071,7 @@ export default function Landing() {
               whileTap={{ scale: 0.99 }}
             >
               <div className="bento-featured-copy">
-                <span className="landing-card-tag">
-                  <Sparkles size={12} strokeWidth={2.4} aria-hidden="true" /> Guest Experience
-                </span>
+                <span className="landing-card-tag">01 · Guest Experience</span>
                 <span className="bento-title">Guest Menu &amp; QR Order</span>
                 <span className="bento-desc">
                   Name &amp; phone check-in, live free/occupied table selector, social promo discounts,
@@ -1125,7 +1081,7 @@ export default function Landing() {
                   {summary.availableDishes} dishes · ~{summary.liveEtaMin} min avg prep
                 </span>
                 <span className="landing-card-arrow" aria-hidden="true">
-                  Open Guest App <ArrowRight size={14} strokeWidth={2.3} />
+                  Open Guest App <ArrowRight size={14} strokeWidth={2.2} />
                 </span>
               </div>
               <div className="bento-featured-media">
@@ -1155,9 +1111,7 @@ export default function Landing() {
               whileTap={{ scale: 0.99 }}
             >
               <div className="bento-featured-copy">
-                <span className="landing-card-tag">
-                  <ShieldCheck size={12} strokeWidth={2.4} aria-hidden="true" /> Management Console
-                </span>
+                <span className="landing-card-tag">02 · Management Console</span>
                 <span className="bento-title">Admin CRM &amp; Controls</span>
                 <span className="bento-desc">
                   Executive KPIs, 360° guest visit profiles, WhatsApp win-back campaigns, WiFi

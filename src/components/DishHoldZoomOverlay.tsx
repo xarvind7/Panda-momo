@@ -141,6 +141,12 @@ export default function DishHoldZoomOverlay({
   dish: MenuItem | null;
   onRelease?: () => void;
 }) {
+  const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [dish?.id, dish?.img]);
+
   if (typeof document === 'undefined') return null;
 
   const spice = dish ? formatSpice(dish.spice) : '';
@@ -179,11 +185,12 @@ export default function DishHoldZoomOverlay({
           >
             {/* Full-bleed crystal-clear dish photo */}
             <div className="dish-hold-zoom-media">
-              {dish.img ? (
+              {dish.img && !imgFailed ? (
                 <img
                   src={dish.img}
                   alt={dish.name}
                   referrerPolicy="no-referrer"
+                  onError={() => setImgFailed(true)}
                 />
               ) : (
                 <div className="dish-hold-zoom-emoji" aria-hidden="true">

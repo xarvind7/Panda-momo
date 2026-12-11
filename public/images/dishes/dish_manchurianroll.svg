@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" width="800" height="600">
+  <defs>
+    <radialGradient id="bg_manchurianroll" cx="50%" cy="42%" r="68%">
+      <stop offset="0%" stop-color="#FCDFD0" />
+      <stop offset="100%" stop-color="#ECA98B" />
+    </radialGradient>
+    <radialGradient id="glow_manchurianroll" cx="36%" cy="28%" r="55%">
+      <stop offset="0%" stop-color="rgba(255,255,255,0.58)" />
+      <stop offset="100%" stop-color="rgba(255,255,255,0)" />
+    </radialGradient>
+  </defs>
+  <rect width="800" height="600" fill="url(#bg_manchurianroll)" />
+  <rect width="800" height="600" fill="url(#glow_manchurianroll)" />
+  <ellipse cx="400" cy="540" rx="440" ry="120" fill="rgba(160,104,48,0.08)" />
+  
+        <ellipse cx="400" cy="458" rx="240" ry="52" fill="rgba(44,24,16,0.16)" />
+        <rect x="170" y="235" width="460" height="205" rx="28" fill="#FFFDF8" stroke="#E5CBA0" stroke-width="8" />
+        <g transform="translate(360, 325) rotate(-18)">
+          <rect x="-155" y="-50" width="310" height="100" rx="44" fill="#B84422" stroke="#8C4A1C" stroke-width="5" />
+          <rect x="-135" y="-34" width="230" height="68" rx="30" fill="#F2B892" opacity="0.6" />
+          <ellipse cx="145" cy="0" rx="26" ry="46" fill="#FFF7E4" stroke="#B84422" stroke-width="6" />
+          <circle cx="142" cy="-12" r="12" fill="#2B9348" />
+          <circle cx="148" cy="10" r="11" fill="#991B1B" />
+        </g>
+        <g transform="translate(465, 380) rotate(-14)">
+          <rect x="-125" y="-44" width="250" height="88" rx="38" fill="#B84422" stroke="#8C4A1C" stroke-width="5" />
+          <rect x="-95" y="-44" width="90" height="88" fill="#FFF8E1" opacity="0.92" />
+          <ellipse cx="118" cy="0" rx="22" ry="40" fill="#FFF7E4" stroke="#B84422" stroke-width="5" />
+          <circle cx="118" cy="0" r="11" fill="#991B1B" />
+        </g>
+      
+</svg>

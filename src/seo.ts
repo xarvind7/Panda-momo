@@ -49,7 +49,7 @@ export const SEO_FAQ_ITEMS: SeoFaqItem[] = [
     id: 'faq-signature-menu',
     question: 'Panda Momo Rajnagar ke menu me kaun-kaun si signature dishes aur prices hain?',
     answer:
-      'Hamare menu me 32 fresh items hain jo ₹30 se ₹210 ke beech hain — jaise Masala Chai (₹30), Kulhad Chai (₹40), Veg Steamed Momo 8 pc (₹80), Kurkure Momo 8 pc (₹120), Tandoori Momo 8 pc (₹130), Cheese Veggie Pizza 7" (₹160), Classic Masala Maggi (₹50), Crispy Paneer Roll (₹90) aur Cold Coffee (₹80).',
+      'Hamare menu me 100 fresh items hain jo ₹30 se ₹240 ke beech hain — jaise Masala Chai (₹30), Kulhad Chai (₹40), Veg Steamed Momo 8 pc (₹80), Kurkure Momo 8 pc (₹120), Tandoori Momo 8 pc (₹130), Cheese Veggie Pizza 7" (₹160), Classic Masala Maggi (₹50), Crispy Paneer Roll (₹90) aur Cold Coffee (₹80).',
   },
   {
     id: 'faq-live-order-tracker',
@@ -93,7 +93,7 @@ export function getRouteSeoMeta(
     return {
       routeKey: 'table',
       title: `Table ${tableNum} QR Menu – Panda Momo & Chaipanda Rajnagar`,
-      description: `Instant QR table check-in, 32+ fresh momos & kulhad chai dishes, and live kitchen ETA tracker for Table ${tableNum} at Panda Momo (Chaipanda Rajnagar) Digital Restro.`,
+      description: `Instant QR table check-in, 100+ fresh momos & kulhad chai dishes, and live kitchen ETA tracker for Table ${tableNum} at Panda Momo (Chaipanda Rajnagar) Digital Restro.`,
       canonicalUrl: `${origin}/menu`,
       robots: 'index, follow',
       ogType: 'restaurant.menu',
@@ -109,9 +109,9 @@ export function getRouteSeoMeta(
   ) {
     return {
       routeKey: 'menu',
-      title: 'Digital Menu – Panda Momo & Chaipanda Rajnagar (32+ Dishes)',
+      title: 'Digital Menu – Panda Momo & Chaipanda Rajnagar (100+ Dishes)',
       description:
-        'Explore 32+ fresh dishes at Panda Momo (Chaipanda Rajnagar) Digital Restro: Steamed & Kurkure Momos, Kulhad Chai, Pizza, Maggi & Rolls with QR ordering.',
+        'Explore 100+ fresh dishes at Panda Momo (Chaipanda Rajnagar) Digital Restro: Steamed & Kurkure Momos, Kulhad Chai, Pizza, Maggi & Rolls with QR ordering.',
       canonicalUrl: `${origin}/menu`,
       robots: 'index, follow, max-image-preview:large',
       ogType: 'restaurant.menu',

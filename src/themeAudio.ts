@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 
-export type ThemeMode = 'normal' | 'dark';
+export type ThemeMode = 'normal';
 export type AnimeSfxType =
   | 'confirm'
   | 'add'
@@ -14,14 +14,15 @@ export type AnimeSfxType =
   | 'fanfare';
 
 const THEME_STORAGE_KEY = 'panda-momo-theme-mode';
+const LEGACY_THEME_STORAGE_KEY = 'chai-pana-theme-mode';
 const SFX_STORAGE_KEY = 'panda-momo-anime-sfx';
 
-export function normalizeThemeMode(raw: string | null | undefined): ThemeMode {
-  return raw === 'dark' ? 'dark' : 'normal';
+export function normalizeThemeMode(_raw: string | null | undefined): ThemeMode {
+  return 'normal';
 }
 
-export function toggleThemeMode(current: ThemeMode): ThemeMode {
-  return current === 'dark' ? 'normal' : 'dark';
+export function toggleThemeMode(_current: ThemeMode): ThemeMode {
+  return 'normal';
 }
 
 /**
@@ -154,12 +155,15 @@ const themeListeners = new Set<() => void>();
 const sfxListeners = new Set<() => void>();
 
 function loadInitialTheme(): ThemeMode {
-  if (typeof window === 'undefined') return 'normal';
-  try {
-    return normalizeThemeMode(window.localStorage.getItem(THEME_STORAGE_KEY));
-  } catch {
-    return 'normal';
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.removeItem(THEME_STORAGE_KEY);
+      window.localStorage.removeItem(LEGACY_THEME_STORAGE_KEY);
+    } catch {
+      // Ignore storage restriction
+    }
   }
+  return 'normal';
 }
 
 function loadInitialSfx(): boolean {
@@ -171,31 +175,27 @@ function loadInitialSfx(): boolean {
   }
 }
 
-export function applyThemeToDom(mode: ThemeMode): void {
+export function applyThemeToDom(_mode?: ThemeMode): void {
   if (typeof document === 'undefined') return;
-  document.documentElement.dataset.theme = mode;
-  document.documentElement.style.colorScheme = mode === 'dark' ? 'dark' : 'light';
+  document.documentElement.dataset.theme = 'normal';
+  document.documentElement.style.colorScheme = 'light';
 }
 
 export function initThemeMode(): ThemeMode {
-  applyThemeToDom(currentTheme);
-  return currentTheme;
+  applyThemeToDom('normal');
+  return 'normal';
 }
 
 export function getThemeMode(): ThemeMode {
   return currentTheme;
 }
 
-export function setThemeMode(mode: ThemeMode): void {
-  const next = normalizeThemeMode(mode);
-  if (next === currentTheme) {
-    applyThemeToDom(next);
-    return;
-  }
-  currentTheme = next;
-  applyThemeToDom(next);
+export function setThemeMode(_mode: ThemeMode): void {
+  currentTheme = 'normal';
+  applyThemeToDom('normal');
   try {
-    window.localStorage.setItem(THEME_STORAGE_KEY, next);
+    window.localStorage.removeItem(THEME_STORAGE_KEY);
+    window.localStorage.removeItem(LEGACY_THEME_STORAGE_KEY);
   } catch {
     // Ignore storage restriction
   }

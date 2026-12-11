@@ -39,10 +39,16 @@ import {
   User,
   UserCheck,
   UtensilsCrossed,
+  Volume2,
   Wifi,
   X,
   Zap,
 } from 'lucide-react';
+import {
+  GUEST_CHECKIN_HINDI_PROMPT,
+  scheduleAutoHindiPrompt,
+  speakHindi,
+} from '../voicePrompts';
 import {
   BRAND,
   byId,
@@ -117,8 +123,8 @@ import DishHoldZoomOverlay, { useDishHoldZoom } from '../components/DishHoldZoom
 
 type GuestTab = 'menu' | 'order' | 'bill';
 
-const GUEST_HERO_IMG = '/src/assets/images/panda_momo_hero_feast_1795084063789.jpg';
-const GUEST_MENU_BANNER_IMG = '/src/assets/images/panda_momo_menu_banner_1795084064699.jpg';
+const GUEST_HERO_IMG = '/images/dishes/panda_momo_hero_feast_1795084063789.jpg';
+const GUEST_MENU_BANNER_IMG = '/images/dishes/panda_momo_menu_banner_1795084064699.jpg';
 
 const STEP_ORDER: Order['status'][] = ['new', 'cooking', 'ready', 'served'];
 
@@ -280,6 +286,8 @@ export default function Customer({ initialTable }: { initialTable: number | null
   }, [cart]);
 
   const [cartOpen, setCartOpen] = useState(false);
+  const [pastOrdersOpen, setPastOrdersOpen] = useState(false);
+  const [showAllCombos, setShowAllCombos] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [detailItem, setDetailItem] = useState<MenuItem | null>(null);
   const [customTags, setCustomTags] = useState<string[]>([]);
@@ -287,6 +295,12 @@ export default function Customer({ initialTable }: { initialTable: number | null
   const [customQty, setCustomQty] = useState<number>(1);
   const [heroImgErr, setHeroImgErr] = useState(false);
   const [bannerImgErr, setBannerImgErr] = useState(false);
+
+  // Auto-speak exact Hindi voice prompt as soon as Guest Name & Mobile Number screen opens
+  useEffect(() => {
+    if (guestProfile) return;
+    return scheduleAutoHindiPrompt(GUEST_CHECKIN_HINDI_PROMPT);
+  }, [guestProfile]);
 
   const [placedOrderIds, setPlacedOrderIds] = useState<number[]>(() => {
     if (typeof window === 'undefined') return [];
@@ -967,6 +981,15 @@ export default function Customer({ initialTable }: { initialTable: number | null
                   ? `Table ${table} ka menu aur apne purane orders dekhne ke liye naam aur mobile number daalo.`
                   : 'Menu aur apne purane orders kholne ke liye apna naam aur mobile number daalo.'}
               </p>
+              <button
+                type="button"
+                className="guest-voice-prompt-btn"
+                data-testid="guest-checkin-voice-btn"
+                onClick={() => speakHindi(GUEST_CHECKIN_HINDI_PROMPT)}
+              >
+                <Volume2 size={14} strokeWidth={2.4} aria-hidden="true" />
+                <span>Hindi Voice Guide Suno</span>
+              </button>
             </div>
             <div className="guest-field">
               <label htmlFor="guest-name-input" className="field-label" style={{ marginTop: 0 }}>
@@ -1362,7 +1385,7 @@ export default function Customer({ initialTable }: { initialTable: number | null
       </header>
 
       <main className="guest-content">
-        <div className="guest-mode-strip" aria-label="Service info and display controls">
+        <div className="guest-mode-strip" aria-label="Service info and quick order actions">
           <div className="guest-service-meta tabular-nums">
             <span className="guest-service-waiter">Waiter {waiterOf(state, table)}</span>
             <span aria-hidden="true" className="guest-meta-sep">·</span>
@@ -1371,7 +1394,35 @@ export default function Customer({ initialTable }: { initialTable: number | null
               <span>~{headerEta}m prep</span>
             </span>
           </div>
-          <ThemeAndSoundControls />
+          <div className="guest-top-quick-actions">
+            <button
+              type="button"
+              className="guest-past-orders-top-btn"
+              data-testid="menu-past-orders-btn"
+              onClick={() => setPastOrdersOpen(true)}
+            >
+              <RotateCcw size={13} strokeWidth={2.4} aria-hidden="true" />
+              <span>Past Orders / Purane Orders</span>
+              {myActiveOrders.length + myPastOrders.length > 0 && (
+                <span className="guest-past-orders-badge tabular-nums">
+                  {myActiveOrders.length + myPastOrders.length}
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
+              className="guest-cart-top-btn"
+              data-testid="menu-top-cart-btn"
+              onClick={() => setCartOpen(true)}
+            >
+              <ShoppingBag size={13} strokeWidth={2.4} aria-hidden="true" />
+              <span>Cart</span>
+              {cartQty > 0 && (
+                <span className="guest-cart-top-badge tabular-nums">{cartQty}</span>
+              )}
+            </button>
+            <ThemeAndSoundControls />
+          </div>
         </div>
         <AnimatePresence mode="wait">
           {/* ============ MENU TAB ============ */}
@@ -1695,12 +1746,21 @@ export default function Customer({ initialTable }: { initialTable: number | null
                 >
                   <div className="menu-combos-head">
                     <div>
-                      <span className="menu-combos-kicker">CHEF&apos;S CURATED PAIRINGS</span>
+                      <span className="menu-combos-kicker">
+                        CHEF&apos;S CURATED PAIRINGS · {comboCards.length} COMBOS
+                      </span>
                       <h3 className="menu-combos-title">Today&apos;s Hot Combos &amp; Adda Duos</h3>
                     </div>
-                    <span className="menu-combos-sub">1-Tap Add Both</span>
+                    <button
+                      type="button"
+                      className="menu-combos-toggle-btn"
+                      data-testid="menu-combos-expand-btn"
+                      onClick={() => setShowAllCombos((v) => !v)}
+                    >
+                      {showAllCombos ? 'Compact Rail' : `View All ${comboCards.length} Combos`}
+                    </button>
                   </div>
-                  <div className="menu-combos-rail">
+                  <div className={`menu-combos-rail ${showAllCombos ? 'is-expanded-grid' : ''}`}>
                     {comboCards.map((combo) => (
                       <motion.div
                         key={combo.id}
@@ -1957,8 +2017,9 @@ export default function Customer({ initialTable }: { initialTable: number | null
                                 img={item.img}
                                 emoji={item.emoji}
                                 alt={item.name}
+                                itemId={item.id}
+                                cat={item.cat}
                                 className="menu-thumb"
-                                size={160}
                               />
                               <span className="menu-card-media-scrim" aria-hidden="true" />
                               <span className="menu-card-prep-overlay tabular-nums">
@@ -3699,6 +3760,139 @@ export default function Customer({ initialTable }: { initialTable: number | null
         waiterName={qrModalTable ? waiterOf(state, qrModalTable) : undefined}
         onClose={() => setQrModalTable(null)}
       />
+
+      {/* Past Orders / Purane Orders Modal Sheet */}
+      <AnimatePresence>
+        {pastOrdersOpen && (
+          <motion.div
+            className="sheet-backdrop"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setPastOrdersOpen(false)}
+          >
+            <motion.div
+              className="sheet-panel past-orders-sheet-panel"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Past Orders / Purane Orders"
+              data-testid="past-orders-sheet"
+              initial={{ y: 36, opacity: 0 }}
+              animate={{ y: 0, opacity: 1 }}
+              exit={{ y: 36, opacity: 0 }}
+              transition={SPRING}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="sheet-head past-orders-sheet-head">
+                <div>
+                  <span className="past-orders-kicker">ORDER HISTORY</span>
+                  <h3>Past Orders / Purane Orders</h3>
+                </div>
+                <button
+                  type="button"
+                  className="sheet-close-btn"
+                  aria-label="Close Past Orders"
+                  onClick={() => setPastOrdersOpen(false)}
+                >
+                  <X size={18} strokeWidth={2.4} aria-hidden="true" />
+                </button>
+              </div>
+
+              <div className="past-orders-sheet-body">
+                {myActiveOrders.length === 0 && myPastOrders.length === 0 ? (
+                  <div className="past-orders-empty" data-testid="past-orders-empty-state">
+                    <div className="past-orders-empty-icon" aria-hidden="true">
+                      <Receipt size={34} strokeWidth={2} />
+                    </div>
+                    <h4>Abhi koi purana order nahi hai</h4>
+                    <p>
+                      Aap jab bhi {state.brandName || BRAND} se order karenge, aapki poori order
+                      history (Order ID, items, quantity, table number aur bill) yahan dikhegi.
+                    </p>
+                    <button
+                      type="button"
+                      className="btn"
+                      onClick={() => setPastOrdersOpen(false)}
+                    >
+                      Menu Dekho &amp; Order Karo
+                    </button>
+                  </div>
+                ) : (
+                  <div className="past-orders-list">
+                    {[...myActiveOrders, ...myPastOrders].map((ord) => {
+                      const total = orderTotal(ord, state.menu);
+                      const dtStr = new Date(ord.createdAt).toLocaleString('en-IN', {
+                        day: '2-digit',
+                        month: 'short',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      });
+                      const statusLabel = ord.paid
+                        ? 'Paid & Completed'
+                        : ord.status === 'served'
+                        ? 'Served'
+                        : ord.status === 'ready'
+                        ? 'Ready'
+                        : ord.status === 'cooking'
+                        ? 'Cooking'
+                        : 'Order Placed';
+                      const tableNum = ord.table ?? 0;
+
+                      return (
+                        <article
+                          key={ord.id}
+                          className="past-order-card"
+                          data-testid={`past-order-card-${ord.id}`}
+                        >
+                          <div className="past-order-card-head">
+                            <div className="past-order-id-wrap">
+                              <strong className="tabular-nums">Order #{shortId(ord.id)}</strong>
+                              <span className="past-order-date tabular-nums">{dtStr}</span>
+                            </div>
+                            <span className={`past-order-status ${ord.paid ? 'is-paid' : 'is-live'}`}>
+                              {statusLabel}
+                            </span>
+                          </div>
+                          <div className="past-order-meta-row tabular-nums">
+                            <span>
+                              {tableNum > 0 ? `Table ${tableNum}` : 'Counter / Takeaway'}
+                            </span>
+                            <strong>{fmt(total)}</strong>
+                          </div>
+                          <ul className="past-order-items-ul">
+                            {ord.lines.map((l, idx) => (
+                              <li key={`${ord.id}-${l.itemId}-${idx}`} className="past-order-item-li">
+                                <span>
+                                  <strong className="tabular-nums">{l.qty}×</strong>{' '}
+                                  {formatLineTitle(l, state.menu)}
+                                </span>
+                                <span className="tabular-nums">{fmt(linePrice(l, state.menu))}</span>
+                              </li>
+                            ))}
+                          </ul>
+                          <div className="past-order-card-foot">
+                            <button
+                              type="button"
+                              className="same-phone-reorder-btn"
+                              onClick={() => {
+                                handleReorderPastOrder(ord);
+                                setPastOrdersOpen(false);
+                              }}
+                            >
+                              <RotateCcw size={13} strokeWidth={2.4} aria-hidden="true" />
+                              <span>Dobara Order Karo</span>
+                            </button>
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       <DishHoldZoomOverlay dish={zoomedDish} onRelease={releaseHold} />
     </div>

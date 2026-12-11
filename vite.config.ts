@@ -27,8 +27,8 @@ export default defineConfig(() => {
           short_name: 'Panda Momo',
           description:
             'Panda Momo — Restaurant OS with QR mobile menu, live order tracker, kitchen display, waiter floor map, owner reports, and admin CRM.',
-          theme_color: '#1B1A4A',
-          background_color: '#0B0E1A',
+          theme_color: '#E65100',
+          background_color: '#FFF8E1',
           display: 'standalone',
           orientation: 'portrait-primary',
           start_url: '/',
@@ -84,12 +84,12 @@ export default defineConfig(() => {
           navigateFallbackDenylist: [/^\/api\//],
           runtimeCaching: [
             {
-              urlPattern: /\/src\/assets\/images\/.*\.(?:jpg|jpeg|png|webp)$/i,
+              urlPattern: /\/(?:images\/dishes|src\/assets\/images)\/.*\.(?:jpg|jpeg|png|webp)$/i,
               handler: 'CacheFirst',
               options: {
                 cacheName: 'menu-images-cache',
                 expiration: {
-                  maxEntries: 40,
+                  maxEntries: 160,
                   maxAgeSeconds: 60 * 60 * 24 * 30,
                 },
                 cacheableResponse: {
